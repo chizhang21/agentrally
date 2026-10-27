@@ -1,0 +1,10 @@
+{
+  "version": "1.6.0",
+  "image": "cr.agentgateway.dev/agentgateway:v1.6.0",
+  "imageDigest": "sha256:9d3e6044ddcdc0878b1787f77bd401252b95e22684203fb5e874c4c42d2ed90c",
+  "revision": "ea5608642b9d5c94c5baf5fd9f2f9849b808e963",
+  "linux-amd64": {
+    "url": "https://github.com/agentgateway/agentgateway/releases/download/v1.6.0/agentgateway-linux-amd64",
+    "sha256": "496ed27e6a96b55a9ad7cabe5c2be7172511f44a3cb113e533d22bf93a7f079d"
+  }
+}

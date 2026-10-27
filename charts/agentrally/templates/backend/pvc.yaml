@@ -1,0 +1,16 @@
+{{- if and (eq .Values.backend.storage.type "sqlite") .Values.backend.storage.sqlite.persistence.enabled (not .Values.backend.storage.sqlite.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ (include "agentrally.backend.fullname" .) }}-metadata
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- if .Values.backend.storage.sqlite.persistence.storageClass }}
+  storageClassName: {{ .Values.backend.storage.sqlite.persistence.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backend.storage.sqlite.persistence.size | quote }}
+{{- end }}

@@ -1,0 +1,263 @@
+# Installation
+
+Install the standalone AgentRally Operator and agent-sandbox Core in each managed cluster.
+The operator needs no backend address, enrollment or credentials. The backend
+and UI may run elsewhere.
+
+The supported Operator source revision is recorded in
+[the compatibility pin](../tests/operator.lock.json). Install that revision when
+reproducing platform validation; PR and release workflows verify its CRD contract
+and execution lifecycle. A different Operator revision requires a fresh contract
+and integration run.
+
+## Build and deploy
+
+Build images for your registry and generate a private values file from the chart.
+Set the image repositories, console origin and cluster Secret references in that file:
+
+```sh
+AGENTRALLY_IMAGE_PREFIX=YOUR_REGISTRY/YOUR_NAMESPACE make images
+AGENTRALLY_IMAGE_PREFIX=YOUR_REGISTRY/YOUR_NAMESPACE make push-images
+helm show values ./charts/agentrally > values.local.yaml
+# Configure values.local.yaml before installing.
+helm upgrade --install agentrally ./charts/agentrally \
+  -n agentrally-system --create-namespace -f values.local.yaml
+```
+
+Both images use the chart's appVersion. For a custom tag, also set `backend.image.tag` and `ui.image.tag` in your
+values. SQLite requires a suitable default StorageClass or an existing PVC;
+PostgreSQL requires an existing database and DSN Secret.
+
+On OpenShift/OKD, set `backend.podSecurityContext.runAsUser` and
+`backend.podSecurityContext.fsGroup` to `null` in your private values so SCC can
+assign UID/fsGroup. Enable `ui.web.route.enabled` and set `ui.web.hostname` to
+expose the console using an edge-TLS Route. Configure `backend.web` separately
+if you also want a public API Route. Use your hostname and set `backend.auth.apiPublicURL`
+when accessing Swagger directly through that origin. Vanilla Kubernetes uses
+ClusterIP by default; expose the console/API with your own ingress or Gateway API.
+
+## Cluster connections
+
+Create a dedicated Kubernetes identity in each managed cluster and grant the
+permissions in the [installation RBAC](../deploy/rbac/orchestrator.yaml).
+Adjust its ServiceAccount namespace/name to your installation. These permissions
+manage native AgentRally CRs, read namespace/reference inventory and create Opaque
+Secrets in an authorized group namespace. They do not mutate Pods, Sandboxes,
+existing Secrets, PVCs or namespace policies directly.
+
+Prepare an HTTPS kubeconfig with embedded CA and embedded token or client
+certificate/key, plus the selected context. Exec/auth-provider plugins, local
+credential paths, proxy URLs, impersonation and insecure TLS are rejected.
+Network reachability from the backend to each API server is required.
+
+On the backend's deployment cluster, store each kubeconfig in an existing Secret:
+
+```sh
+kubectl --context backend-cluster -n agentrally-system create secret generic east-connection \
+  --from-file=kubeconfig=/path/to/east-kubeconfig
+```
+
+Do not put raw kubeconfigs or tokens in Helm values, Git or browser forms.
+Connection metadata contains references only:
+
+```yaml
+backend:
+  clusters:
+    - id: east
+      name: East production
+      kubeconfigSecret: east-connection
+      context: east
+    - id: west
+      name: West production
+      kubeconfigSecret: west-connection
+```
+
+Build both platform images with your own registry and install the unified chart. Configure
+`backend.auth.publicURL` to the console origin and optionally `backend.auth.apiPublicURL` to the
+backend API origin; keep secure cookies enabled for HTTPS. Bootstrap admin
+credentials are generated or read from `backend.auth.bootstrapAdminSecret`. Change the
+initial password on first login. Set `backend.auth.registrationEnabled=false`
+if account creation should be restricted to administrators. SQLite uses its own PVC; PostgreSQL uses an
+externally provisioned database and DSN Secret.
+
+The platform chart installs the UI by default and computes its backend Service
+origin automatically. Set `ui.orchestrator.url` only to override that origin.
+Use `--set ui.enabled=false` to install only the backend API. A successful
+backend `/healthz` checks SQL, not every managed cluster; `/v1/clusters` reports
+connection availability separately.
+
+## Local development
+
+Create a private connection file (do not commit it):
+
+```json
+[
+  {"id":"east","name":"East","kubeconfig":"/absolute/path/east-kubeconfig","context":"east"},
+  {"id":"west","name":"West","kubeconfig":"/absolute/path/west-kubeconfig"}
+]
+```
+
+```sh
+AGENTRALLY_CLUSTERS_FILE=/private/connections.json \
+AGENTRALLY_SQLITE_PATH=/absolute/private/agentrally.db \
+AGENTRALLY_AUTH_PUBLIC_URL=http://127.0.0.1:8090 \
+AGENTRALLY_AUTH_COOKIE_SECURE=false go run ./orchestrator/cmd/orchestrator
+```
+
+Use `AGENTRALLY_BOOTSTRAP_ADMIN_USERNAME`/`AGENTRALLY_BOOTSTRAP_ADMIN_PASSWORD` to initialize a
+new local administrator, or use the existing recovery CLI with the password on
+stdin. Empty cluster configuration is valid for account/API-document development.
+No default Kubernetes context is implicitly selected. Start the console separately:
+
+```sh
+AGENTRALLY_UI_ADDR=127.0.0.1:8090 \
+AGENTRALLY_ORCHESTRATOR_URL=http://127.0.0.1:8080 go run ./ui/cmd/ui
+```
+
+The UI serves static modules and proxies `/v1` to the Orchestrator. It needs no
+Kubernetes credentials. `/internal` is never proxied.
+
+Connection-file or mounted credential changes require a backend rollout.
+Helm connection-metadata changes trigger a rollout through the pod checksum.
+Keep administrator-chosen cluster IDs stable while changing credentials.
+
+## OAuth2 login through OpenID Connect
+
+Standard OIDC login is optional and configured at installation. Local accounts
+and the bootstrap administrator remain available. Configure a confidential OIDC
+client with authorization-code flow, S256 PKCE and the exact redirect URI:
+`https://YOUR_CONSOLE_HOST/v1/auth/oidc/callback`. Set `backend.auth.publicURL`
+to that HTTPS console origin (or the API origin for a standalone backend).
+For a backend without the console, initiate `/v1/auth/oidc/login?next=/docs/`
+to land in Swagger after authentication. Signing out revokes the AgentRally session;
+it does not terminate the issuer session.
+
+Create the client-secret Secret in the backend namespace from a protected file:
+
+```sh
+kubectl --context YOUR_CONTEXT -n YOUR_NAMESPACE create secret generic agentrally-oidc \
+  --from-file=client-secret=/secure/path/client-secret
+helm upgrade --install agentrally charts/agentrally --kube-context YOUR_CONTEXT -n YOUR_NAMESPACE \
+  -f YOUR_PLATFORM_VALUES \
+  --set backend.auth.oidc.enabled=true \
+  --set backend.auth.oidc.existingSecret=agentrally-oidc \
+  --set backend.auth.oidc.issuerURL=https://identity.example/realms/example \
+  --set backend.auth.oidc.clientID=agentrally \
+  --set backend.auth.publicURL=https://agentrally.example.com
+```
+
+The [chart values](../charts/agentrally/values.yaml) define the full `backend.auth.oidc` parameter set.
+`existingSecret`/`clientSecretKey` reference the client credential; it is never
+returned in `/v1/auth/config` or sent to the UI. `displayName` controls the login
+button. `scopes` defaults to `openid profile email`; `openid` is always included.
+For a private issuer CA, set `caSecret` and `caKey`; TLS certificate verification
+remains enabled. Issuer discovery and all discovered endpoints must use HTTPS.
+Rotate referenced secrets by updating them and rolling the backend.
+
+On first login, exact issuer/subject identity creates an ordinary platform
+account; the display name comes from verified claims. Email or username matches
+never merge an external identity with an existing local account, and external
+claims never grant administrator or AgentGroup permissions. Administrators must
+assign Group membership normally. External passwords are managed at the issuer;
+local password changes/resets cannot enable password login for an OIDC account.
+
+OIDC uses short-lived browser-bound, single-use state in shared SQL, S256 PKCE,
+nonce and verified ID Tokens, then issues the same durable revocable platform
+session used by password login. The callback uses a Lax state cookie for the
+cross-site redirect; normal cookie writes still require CSRF and trusted Origin.
+Provider tokens are not retained or passed in the browser redirect.
+
+Metadata export now writes format 5 and imports formats 2 through 5. It preserves
+identity bindings but excludes in-flight login attempts. Disabling OIDC prevents
+new OIDC logins; existing platform sessions follow normal expiry/revocation.
+Without a configured issuer/client Secret the feature stays disabled and the
+SSO button is absent. Provider-specific live acceptance requires actual issuer
+configuration; the local acceptance suite uses a TLS provider with real signed
+ID Tokens and enforces S256.
+
+## E2B execution availability
+
+This release has no cluster execution transport, so E2B sandbox admission,
+commands and file access are unavailable. Keep `backend.e2b.enabled=false`;
+Helm rejects attempts to enable it. Manual `AGENTRALLY_E2B_ENABLED=true`
+configuration also fails startup explicitly. The retained protocol/runtime tests
+are development checks, rather than an available deployment profile.
+
+When upgrading, remove the previous per-cluster execution transport configuration,
+SDK routes and client TLS mounts from private values. Existing binding/credential
+metadata remains available for inspection, revocation and retirement. SQL tables,
+metadata backups and native workload resources are preserved. No Connector
+replacement is installed by this release.
+
+## Optional MCP tool gateway
+
+This is the agentgateway data plane for remote MCP tools.
+Enable it on the platform release using `toolGateway.enabled`, an HTTPS
+`toolGateway.publicURL`, exact `toolGateway.allowedOrigins` and `toolGateway.web`
+Route/Gateway settings. The hostname must match the public URL. An empty origin
+allowlist exposes no tool sources. Configure only origins reachable from its Pod.
+
+The chart uses the pinned upstream image and the Orchestrator image for config
+sync; it adds one Pod and no database or Kubernetes permissions. Admin/stats ports
+remain private. An installation control Secret is generated and retained, or
+`toolGateway.existingSecret` supplies a `control-token` of at least 32 characters.
+Secrets belong in Kubernetes, never values or Git. Rotate the control credential
+by rolling both Orchestrator and gateway. Its private HTTP control channel relies
+on trusted cluster networking; use a TLS mesh if in-cluster encryption is required.
+The gateway uses the backend Pod security context on OKD.
+
+See [configuration values](../charts/agentrally/values.yaml) and
+[tool configuration](usage.md#tools-and-calling-keys).
+
+## Metadata and upgrades
+
+SQLite remains the default (single replica, local/Block PVC; not NFS WAL).
+PostgreSQL uses an external DSN Secret. The existing database remains suitable for
+platform accounts, but old resources are not automatically mapped or migrated.
+
+```sh
+# Password on stdin; revokes that user's sessions and requires a new password.
+/path/to/orchestrator admin-reset USERNAME
+/path/to/orchestrator metadata-export /private/native-backup.json
+/path/to/orchestrator metadata-import /private/native-backup.json
+```
+
+Metadata snapshots use formatVersion 5 and contain account hashes, sessions,
+exact-UID grants and optional adapter configuration. Import accepts versions
+2 through 5, requires an empty database and runs in one
+transaction. Protect these backups as secrets. Kubernetes resources and mounted
+connection credentials require their own backups; SQL snapshots do not restore
+workloads or provision PVCs.
+
+Restored tool gateways remain disabled and their calling keys are revoked.
+Review the live Group/Namespace/Secret identities, save the gateway configuration,
+enable it and issue new calling keys. The existing E2B restore restrictions still
+apply. Rotating the tool gateway control Secret requires rolling out both the
+backend and gateway deployments.
+
+
+Before upgrading an existing installation, keep its Helm release, namespace,
+cluster IDs, bootstrap/control Secrets and metadata PVC. The chart directory/name
+change does not require a new release. Save the previous **effective values** to a
+protected file, review them, and use that file for the upgrade. Do not install a
+second release against the same metadata database.
+
+Preserve the exact `backend.storage.sqlite.path` and
+`backend.storage.sqlite.persistence.existingClaim` settings. The metadata volume
+is mounted at the configured database file's parent directory, so an existing
+filename remains usable without copying or renaming the database. Changing a path
+to a new filename opens a different database. Keep the previous workload selectors
+through `backend.workloadSelectorName`, `ui.workloadSelectorName`,
+`toolGateway.workloadSelectorName`; Deployment selectors are immutable. Native workload namespaces and PVC references
+are read from live status and are never renamed by the platform.
+
+New builds use `agentrally-*` images/binaries and `AGENTRALLY_*` configuration
+variables. Existing private Helm values must select images built from this source;
+update manually configured environment variables too. The `backend.*` Helm values
+remain stable. Coordinate Orchestrator, UI and tool-gateway sync
+upgrades because their private configuration changes together. Cookie
+names change with the product identity, so browser users must sign in again.
+
+Preserve existing E2B metadata and credentials until their retirement is complete.
+Native resource changes require the selected Operator contract; changing the
+compatibility pin requires fresh contract and cluster tests.

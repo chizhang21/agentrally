@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/e2b-dev/E2B",
+  "commit": "7433b8c61641f9a1b2511a3a165141ab61018b9d",
+  "pythonSDK": "2.58.0",
+  "javascriptSDK": "2.58.0",
+  "envdVersion": "0.5.2",
+  "files": {
+    "proto/process/process.proto": "8edd9358c7dbfcad96796b3f0ed8d14c262b8b14d6bc7d5e84d468941511b8e0",
+    "proto/filesystem/filesystem.proto": "5024f6f6c9a62cab94e29a209389313fd259c8eaa847b5093356308dc2f711b9",
+    "envd.yaml": "93e73248b4aa41f7ded23180cfccf72c26478a070529c9fb784a49b721be1fce",
+    "schema.gen.ts": "d9273159cd1e4e06174fd721cc3d14fa55e09ac670a587339e813de92c6205d5"
+  }
+}

@@ -1,0 +1,36 @@
+# Build, release and test output
+/bin/
+/dist/
+.cache/
+*.test
+coverage.out
+coverage.html
+*.tgz
+.integration/
+
+# Local Python tools
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local credentials, deployment inputs and metadata
+.env
+.env.*
+!.env.example
+*.kubeconfig
+kubeconfig
+values.local.yaml
+values.*.private.yaml
+*.db
+*.db-shm
+*.db-wal
+
+# Console tools and generated output
+node_modules/
+/ui/bin/
+/ui/ui
+/ui/dist/
+/ui/screenshots/
+browser-state*.json
+.work/

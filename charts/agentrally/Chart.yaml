@@ -1,0 +1,6 @@
+apiVersion: v2
+name: agentrally
+description: AgentRally multi-cluster Agent management platform and optional web console
+type: application
+version: 0.3.28
+appVersion: "0.3.28"

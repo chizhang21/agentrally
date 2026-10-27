@@ -1,0 +1,146 @@
+backend:
+  replicaCount: 1
+  # Each existing Secret supplies a `kubeconfig` key with embedded TLS credentials.
+  # Connection changes require a rollout. Credentials never enter this values file.
+  clusters: []
+  # - id: production
+  #   name: Production
+  #   kubeconfigSecret: production-cluster-connection
+  #   context: production
+
+  # SDK execution is unavailable until an execution transport is implemented.
+  e2b:
+    enabled: false
+  image:
+    repository: agentrally-orchestrator
+    tag: "" # Defaults to the unified chart appVersion.
+    pullPolicy: IfNotPresent
+  imagePullSecrets: []
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    fsGroup: 65532
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+  service:
+    port: 8080
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  web:
+    hostname: ""
+    gatewayName: ""
+    gatewayNamespace: ""
+    sectionName: ""
+    route:
+      enabled: false
+      annotations:
+        haproxy.router.openshift.io/timeout: 1h
+        haproxy.router.openshift.io/timeout-tunnel: 1h
+
+  auth:
+    # Existing username/password Secret, or leave empty to generate one on installation.
+    bootstrapAdminSecret: ""
+    bootstrapAdmin:
+      username: agentrally-admin
+      requirePasswordChange: true
+    registrationEnabled: true
+    publicURL: "" # Trusted browser origin: optional console or the standalone API origin
+    apiPublicURL: "" # Additional exact API origin for same-origin Swagger UI requests
+    cookieSecure: true
+    oidc:
+      enabled: false
+      displayName: Single sign-on
+      issuerURL: ""
+      clientID: ""
+      existingSecret: "" # Contains the OIDC client secret; never put it in values.
+      clientSecretKey: client-secret
+      scopes: [openid, profile, email]
+      caSecret: "" # Optional private identity-provider CA; normal TLS verification stays on.
+      caKey: ca.crt
+
+  # Deployment and Service selector; keep stable for an installed release.
+  workloadSelectorName: agentrally-orchestrator
+
+  storage:
+    type: sqlite # sqlite | postgresql
+    sqlite:
+      path: /var/lib/agentrally/agentrally.db
+      persistence:
+        enabled: true
+        existingClaim: ""
+        storageClass: "" # Cluster default; choose local/Block, never NFS for SQLite WAL.
+        size: 1Gi
+    postgresql:
+      existingSecret: "" # Required for PostgreSQL; provision the database separately.
+      secretKey: dsn
+
+toolGateway:
+  enabled: false
+  # Keep the previous value when upgrading an installed Deployment.
+  workloadSelectorName: agentrally-tool-gateway
+  publicURL: "" # Required HTTPS root URL; MCP endpoints are group-specific.
+  allowedOrigins: [] # Exact origins, e.g. https://mcp.example.com; no wildcard.
+  existingSecret: "" # Optional existing Secret with control-token (32+ characters).
+  image:
+    repository: cr.agentgateway.dev/agentgateway
+    tag: "v1.6.0"
+    digest: sha256:9d3e6044ddcdc0878b1787f77bd401252b95e22684203fb5e874c4c42d2ed90c
+    pullPolicy: IfNotPresent
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: "1", memory: 256Mi}
+  syncResources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {cpu: 250m, memory: 128Mi}
+  web:
+    hostname: ""
+    gatewayName: ""
+    gatewayNamespace: ""
+    sectionName: ""
+    route:
+      enabled: false
+      annotations:
+        haproxy.router.openshift.io/timeout: 6m
+
+ui:
+  enabled: true
+  replicaCount: 1
+  # Keep the previous value when upgrading an installed Deployment.
+  workloadSelectorName: agentrally-ui
+  image:
+    repository: agentrally-ui
+    tag: "" # Defaults to the unified chart appVersion.
+    pullPolicy: IfNotPresent
+  imagePullSecrets: []
+  orchestrator:
+    # Reachable from the UI Pod; publicURL on the Orchestrator is the console origin.
+    url: "" # Default: the backend Service installed by this release.
+  service:
+    port: 8080
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 500m
+      memory: 128Mi
+  web:
+    hostname: ""
+    gatewayName: ""
+    gatewayNamespace: ""
+    sectionName: ""
+    route:
+      enabled: false
+      annotations:
+        haproxy.router.openshift.io/timeout: 1h
+        haproxy.router.openshift.io/timeout-tunnel: 1h

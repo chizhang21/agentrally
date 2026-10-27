@@ -1,0 +1,19 @@
+{{- if not .Values.backend.auth.bootstrapAdminSecret }}
+{{- $name := printf "%s-bootstrap-admin" (include "agentrally.backend.fullname" .) }}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $name }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  {{- if $existing }}
+  username: {{ index $existing.data "username" | quote }}
+  password: {{ index $existing.data "password" | quote }}
+  {{- else }}
+  username: {{ .Values.backend.auth.bootstrapAdmin.username | b64enc | quote }}
+  password: {{ randAlphaNum 32 | b64enc | quote }}
+  {{- end }}
+{{- end }}

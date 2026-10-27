@@ -1,0 +1,215 @@
+{{- $oidc := .Values.backend.auth.oidc }}
+{{- if $oidc.enabled }}
+{{- $_ := required "backend.auth.oidc.issuerURL is required" $oidc.issuerURL }}
+{{- $_ := required "backend.auth.oidc.clientID is required" $oidc.clientID }}
+{{- $_ := required "backend.auth.oidc.existingSecret is required" $oidc.existingSecret }}
+{{- $_ := required "backend.auth.oidc.clientSecretKey is required" $oidc.clientSecretKey }}
+{{- if or (not .Values.backend.auth.cookieSecure) (not (hasPrefix "https://" .Values.backend.auth.publicURL)) (not (hasPrefix "https://" $oidc.issuerURL)) }}
+{{- fail "OIDC requires auth.cookieSecure=true and HTTPS auth.publicURL/oidc.issuerURL" }}
+{{- end }}
+{{- end }}
+{{- if .Values.backend.e2b.enabled }}
+{{- fail "E2B execution access is unavailable in this release; keep backend.e2b.enabled=false" }}
+{{- end }}
+{{- if and (eq .Values.backend.storage.type "sqlite") (ne (int .Values.backend.replicaCount) 1) }}
+{{- fail "SQLite requires backend.replicaCount=1" }}
+{{- end }}
+{{- if not (has .Values.backend.storage.type (list "sqlite" "postgresql")) }}
+{{- fail "storage.type must be sqlite or postgresql" }}
+{{- end }}
+{{- if eq .Values.backend.storage.type "postgresql" }}
+{{- $_ := required "storage.postgresql.existingSecret is required" .Values.backend.storage.postgresql.existingSecret }}
+{{- $_ := required "storage.postgresql.secretKey is required" .Values.backend.storage.postgresql.secretKey }}
+{{- else }}
+{{- if not (and (hasPrefix "/var/lib/" .Values.backend.storage.sqlite.path) (ne (dir .Values.backend.storage.sqlite.path) "/var/lib") (not (contains ".." .Values.backend.storage.sqlite.path)) (not (hasSuffix "/" .Values.backend.storage.sqlite.path))) }}
+{{- fail "storage.sqlite.path must be a file inside a directory under /var/lib/" }}
+{{- end }}
+{{- if and .Values.backend.storage.sqlite.persistence.existingClaim (not .Values.backend.storage.sqlite.persistence.enabled) }}
+{{- fail "existingClaim requires SQLite persistence enabled" }}
+{{- end }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ (include "agentrally.backend.fullname" .) }}
+spec:
+  replicas: {{ .Values.backend.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Values.backend.workloadSelectorName }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      {{- if .Values.backend.clusters }}
+      annotations:
+        checksum/cluster-configuration: {{ include (print $.Template.BasePath "/backend/clusters.yaml") . | sha256sum }}
+      {{- end }}
+      labels:
+        app.kubernetes.io/name: {{ .Values.backend.workloadSelectorName }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      # Service names can otherwise inject variables that shadow application config.
+      enableServiceLinks: false
+      serviceAccountName: {{ (include "agentrally.backend.fullname" .) }}
+      automountServiceAccountToken: false
+      {{- with .Values.backend.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.backend.podSecurityContext | nindent 8 }}
+      containers:
+        - name: orchestrator
+          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.backend.service.port }}
+            {{- if .Values.toolGateway.enabled }}
+            - name: gateway-control
+              containerPort: 8082
+            {{- end }}
+          env:
+            {{- if .Values.toolGateway.enabled }}
+            - { name: AGENTRALLY_TOOL_GATEWAY_ENABLED, value: "true" }
+            - name: AGENTRALLY_TOOL_GATEWAY_PUBLIC_URL
+              value: {{ .Values.toolGateway.publicURL | quote }}
+            - name: AGENTRALLY_TOOL_GATEWAY_DATA_URL
+              value: {{ printf "http://%s:3000" (include "agentrally.toolGateway.fullname" .) | quote }}
+            - name: AGENTRALLY_TOOL_GATEWAY_ADMIN_URL
+              value: {{ printf "http://%s:8081" (include "agentrally.toolGateway.fullname" .) | quote }}
+            - name: AGENTRALLY_TOOL_GATEWAY_ALLOWED_ORIGINS
+              value: {{ .Values.toolGateway.allowedOrigins | toJson | quote }}
+            {{- include "agentrally.toolGateway.syncEnv" . | nindent 12 }}
+            {{- end }}
+            - name: AGENTRALLY_E2B_ENABLED
+              value: {{ .Values.backend.e2b.enabled | quote }}
+            {{- if .Values.backend.clusters }}
+            - name: AGENTRALLY_CLUSTERS_FILE
+              value: /etc/agentrally/connections/connections.json
+            {{- end }}
+            - name: AGENTRALLY_API_ADDR
+              value: ":{{ .Values.backend.service.port }}"
+            - name: AGENTRALLY_AUTH_REGISTRATION_ENABLED
+              value: {{ .Values.backend.auth.registrationEnabled | quote }}
+            - name: AGENTRALLY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE
+              value: {{ .Values.backend.auth.bootstrapAdmin.requirePasswordChange | quote }}
+            - name: AGENTRALLY_BOOTSTRAP_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-bootstrap-admin" (include "agentrally.backend.fullname" .)) .Values.backend.auth.bootstrapAdminSecret | quote }}
+                  key: username
+            - name: AGENTRALLY_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-bootstrap-admin" (include "agentrally.backend.fullname" .)) .Values.backend.auth.bootstrapAdminSecret | quote }}
+                  key: password
+            - name: AGENTRALLY_STORAGE_TYPE
+              value: {{ .Values.backend.storage.type | quote }}
+            {{- if eq .Values.backend.storage.type "sqlite" }}
+            - name: AGENTRALLY_SQLITE_PATH
+              value: {{ .Values.backend.storage.sqlite.path | quote }}
+            {{- else }}
+            - name: AGENTRALLY_POSTGRES_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.backend.storage.postgresql.existingSecret | quote }}
+                  key: {{ .Values.backend.storage.postgresql.secretKey | quote }}
+            {{- end }}
+            - name: AGENTRALLY_AUTH_PUBLIC_URL
+              value: {{ .Values.backend.auth.publicURL | quote }}
+            - name: AGENTRALLY_AUTH_API_PUBLIC_URL
+              value: {{ .Values.backend.auth.apiPublicURL | default "" | quote }}
+            - name: AGENTRALLY_AUTH_COOKIE_SECURE
+              value: {{ .Values.backend.auth.cookieSecure | quote }}
+            {{- if $oidc.enabled }}
+            - name: AGENTRALLY_AUTH_OIDC_ENABLED
+              value: "true"
+            - name: AGENTRALLY_AUTH_OIDC_ISSUER_URL
+              value: {{ $oidc.issuerURL | quote }}
+            - name: AGENTRALLY_AUTH_OIDC_CLIENT_ID
+              value: {{ $oidc.clientID | quote }}
+            - name: AGENTRALLY_AUTH_OIDC_DISPLAY_NAME
+              value: {{ $oidc.displayName | quote }}
+            - name: AGENTRALLY_AUTH_OIDC_SCOPES
+              value: {{ join " " $oidc.scopes | quote }}
+            - name: AGENTRALLY_AUTH_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $oidc.existingSecret | quote }}
+                  key: {{ $oidc.clientSecretKey | quote }}
+            {{- if $oidc.caSecret }}
+            - name: AGENTRALLY_AUTH_OIDC_CA_FILE
+              value: /etc/agentrally/oidc-ca/ca.crt
+            {{- end }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+          {{- if or (eq .Values.backend.storage.type "sqlite") .Values.backend.clusters (and $oidc.enabled $oidc.caSecret) }}
+          volumeMounts:
+            {{- if and $oidc.enabled $oidc.caSecret }}
+            - { name: oidc-ca, mountPath: /etc/agentrally/oidc-ca, readOnly: true }
+            {{- end }}
+            {{- if .Values.backend.clusters }}
+            - name: cluster-config
+              mountPath: /etc/agentrally/connections
+              readOnly: true
+            {{- range .Values.backend.clusters }}
+            - name: cluster-{{ .id }}
+              mountPath: /etc/agentrally/clusters/{{ .id }}
+              readOnly: true
+            {{- end }}
+            {{- end }}
+            {{- if eq .Values.backend.storage.type "sqlite" }}
+            - name: metadata
+              mountPath: {{ dir .Values.backend.storage.sqlite.path | quote }}
+            {{- end }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+      {{- if or (eq .Values.backend.storage.type "sqlite") .Values.backend.clusters (and $oidc.enabled $oidc.caSecret) }}
+      volumes:
+        {{- if and $oidc.enabled $oidc.caSecret }}
+        - name: oidc-ca
+          secret:
+            secretName: {{ $oidc.caSecret | quote }}
+            items:
+              - key: {{ $oidc.caKey | quote }}
+                path: ca.crt
+        {{- end }}
+        {{- if .Values.backend.clusters }}
+        - name: cluster-config
+          configMap:
+            name: {{ (include "agentrally.backend.fullname" .) }}-clusters
+        {{- range .Values.backend.clusters }}
+        - name: cluster-{{ .id }}
+          secret:
+            secretName: {{ .kubeconfigSecret | quote }}
+            items:
+              - key: kubeconfig
+                path: kubeconfig
+        {{- end }}
+        {{- end }}
+        {{- if eq .Values.backend.storage.type "sqlite" }}
+        - name: metadata
+          {{- if .Values.backend.storage.sqlite.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-metadata" (include "agentrally.backend.fullname" .)) .Values.backend.storage.sqlite.persistence.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- end }}
+      {{- end }}

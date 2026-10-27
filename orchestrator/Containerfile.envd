@@ -1,0 +1,19 @@
+FROM golang:1.26.10-alpine AS build
+WORKDIR /src
+COPY api/ api/
+COPY orchestrator/ orchestrator/
+WORKDIR /src/orchestrator
+RUN GOWORK=off go mod download && CGO_ENABLED=0 GOWORK=off go build -trimpath -ldflags='-w' -o /out/agentrally-envd ./cmd/envd
+RUN GOWORK=off GOBIN=/tools go install github.com/google/go-licenses/v2@v2.0.1 && GOWORK=off /tools/go-licenses save ./cmd/envd --ignore=agentrally/ --save_path=/out/licenses
+FROM python:3.11.14-slim-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends bash coreutils ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY LICENSE NOTICE THIRD_PARTY.md /licenses/
+COPY --from=build /usr/local/go/LICENSE /licenses/Go-LICENSE
+COPY api/compat/e2b/LICENSE.upstream /licenses/e2b-protocol-LICENSE
+COPY --from=build /out/licenses /licenses/dependencies/
+COPY --from=build /out/agentrally-envd /usr/local/bin/agentrally-envd
+ENV HOME=/tmp/e2b
+WORKDIR /tmp
+USER 65532:65532
+LABEL org.opencontainers.image.licenses="Apache-2.0"
+ENTRYPOINT ["/usr/local/bin/agentrally-envd"]

@@ -1,0 +1,27 @@
+# Build and browser output
+/bin/
+/ui
+/dist/
+/screenshots/
+.cache/
+*.test
+coverage.out
+coverage.html
+*.tgz
+
+# Development tools
+node_modules/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Private deployment inputs and browser login state
+.env
+.env.*
+!.env.example
+values.local.yaml
+values.*.private.yaml
+*.kubeconfig
+kubeconfig
+browser-state*.json

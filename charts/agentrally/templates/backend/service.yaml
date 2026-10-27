@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ (include "agentrally.backend.fullname" .) }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: {{ .Values.backend.workloadSelectorName }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: {{ .Values.backend.service.port }}
+      targetPort: http
+    {{- if .Values.toolGateway.enabled }}
+    - name: gateway-control
+      port: 8082
+      targetPort: gateway-control
+    {{- end }}
+

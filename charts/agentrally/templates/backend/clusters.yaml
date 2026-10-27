@@ -1,0 +1,25 @@
+{{- if .Values.backend.clusters }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ (include "agentrally.backend.fullname" .) }}-clusters
+data:
+  connections.json: |
+    {{- $connections := list }}
+    {{- $ids := dict }}
+    {{- range .Values.backend.clusters }}
+    {{- if or (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" .id)) (gt (len .id) 63) (hasKey $ids .id) }}
+    {{- fail "clusters require unique DNS-label IDs of at most 63 characters" }}
+    {{- end }}
+    {{- $_ := set $ids .id true }}
+    {{- $_ := required "clusters[].name is required" .name }}
+    {{- $_ := required "clusters[].kubeconfigSecret is required" .kubeconfigSecret }}
+    {{- $connection := dict "id" .id "name" .name "kubeconfig" (printf "/etc/agentrally/clusters/%s/kubeconfig" .id) }}
+    {{- if .context }}{{- $_ := set $connection "context" .context }}{{- end }}
+    {{- if hasKey . "executionGateway" }}
+    {{- fail "Remove clusters[].executionGateway: cluster execution access is unavailable in this release" }}
+    {{- end }}
+    {{- $connections = append $connections $connection }}
+    {{- end }}
+    {{ $connections | toJson }}
+{{- end }}

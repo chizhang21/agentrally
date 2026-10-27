@@ -1,0 +1,2 @@
+# These pinned upstream protocol inputs are verified byte-for-byte by source-lock.json.
+api/compat/e2b/proto/** -whitespace

@@ -1,0 +1,24 @@
+{{- if .Values.backend.web.route.enabled }}
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ (include "agentrally.backend.fullname" .) }}-api
+  {{- with .Values.backend.web.route.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.backend.web.hostname }}
+  host: {{ .Values.backend.web.hostname | quote }}
+  {{- end }}
+  to:
+    kind: Service
+    name: {{ (include "agentrally.backend.fullname" .) }}
+    weight: 100
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None
+{{- end }}

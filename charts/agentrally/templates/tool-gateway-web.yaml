@@ -1,0 +1,40 @@
+{{- if .Values.toolGateway.enabled }}
+{{- if and .Values.toolGateway.web.hostname (not .Values.toolGateway.web.route.enabled) }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "agentrally.toolGateway.fullname" . }}
+spec:
+  parentRefs:
+    - name: {{ required "toolGateway.web.gatewayName is required" .Values.toolGateway.web.gatewayName }}
+      namespace: {{ required "toolGateway.web.gatewayNamespace is required" .Values.toolGateway.web.gatewayNamespace }}
+      {{- if .Values.toolGateway.web.sectionName }}
+      sectionName: {{ .Values.toolGateway.web.sectionName }}
+      {{- end }}
+  hostnames: [{{ .Values.toolGateway.web.hostname | quote }}]
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /mcp}
+      backendRefs:
+        - name: {{ include "agentrally.toolGateway.fullname" . }}
+          port: 3000
+{{- end }}
+{{- if .Values.toolGateway.web.route.enabled }}
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ include "agentrally.toolGateway.fullname" . }}
+  {{- with .Values.toolGateway.web.route.annotations }}
+  annotations: {{ toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.toolGateway.web.hostname }}
+  host: {{ .Values.toolGateway.web.hostname | quote }}
+  {{- end }}
+  path: /mcp
+  to: {kind: Service, name: {{ include "agentrally.toolGateway.fullname" . }}, weight: 100}
+  port: {targetPort: mcp}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
+  wildcardPolicy: None
+{{- end }}
+{{- end }}

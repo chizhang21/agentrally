@@ -1,0 +1,9 @@
+AgentRally — Agent management platform
+Copyright 2026 AgentRally contributors
+
+Uses third-party Go modules and the Swagger UI distribution. See THIRD_PARTY.md.
+
+E2B compatibility protocol schemas are derived from e2b-dev/E2B at commit
+7433b8c61641f9a1b2511a3a165141ab61018b9d. Protocol definitions use Apache-2.0;
+the imported JavaScript SDK REST schema uses MIT. Licenses and provenance
+are included in api/compat/e2b/.

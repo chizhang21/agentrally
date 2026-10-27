@@ -1,0 +1,15 @@
+{
+  "name": "agentrally-console",
+  "description": "AgentRally web console",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check static/app.js && node --check static/client.js && node --check static/router.js && node --check static/agent-form.js && node --check static/auth.js && node --check static/i18n.js && node --check static/widgets.js && node --check static/locales/en.js && node --check static/locales/zh-CN.js && node --check static/env-editor.js && node --check static/discovery-events.js && node --check static/inventory.js && node --check static/settings-editor.js && node --check static/tool-gateway.js && node --check static/navigation.js && node --check static/integrations.js && node --check static/sdk-access.js && node --check static/storage.js",
+    "format": "prettier --write \"static/**/*.js\" \"tests/*.mjs\" package.json",
+    "format:check": "prettier --check \"static/**/*.js\" \"tests/*.mjs\" package.json"
+  },
+  "devDependencies": {
+    "prettier": "3.6.2"
+  }
+}

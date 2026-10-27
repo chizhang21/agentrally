@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgentRally</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#content" data-i18n="Skip to content">Skip to content</a>
+<header class="masthead">
+  <div class="masthead-brand"><button id="nav-toggle" class="icon-button" aria-label="Toggle navigation" data-i18n-aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="false"></button><a href="/overview" data-link class="brand">AgentRally<span>Agent management</span></a></div>
+  <form id="global-search" class="global-search" role="search"><span id="search-icon"></span><input id="global-search-query" name="q" aria-label="Search AgentInstances" data-i18n-aria-label="Search AgentInstances" placeholder="Search Agents or groups" data-i18n-placeholder="Search Agents or groups"><button type="submit" aria-label="Search" data-i18n-aria-label="Search">↵</button></form>
+  <div class="masthead-tools"><details id="account-menu" class="account-menu"><summary id="account-trigger" aria-label="Account menu" data-i18n-aria-label="Account menu"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><span id="account-name">Preferences</span><svg class="account-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg></summary><div class="account-dropdown"><div id="account-profile" class="account-profile" hidden><span data-i18n="Platform role">Platform role</span><strong id="account-role"></strong></div><label for="language-switcher" data-i18n="Language">Language</label><select id="language-switcher" aria-label="Language" data-i18n-aria-label="Language"><option value="en">English</option><option value="zh-CN">简体中文</option></select><a id="account-password" class="account-action" href="/password" data-link data-i18n="Change password" hidden>Change password</a><button id="logout" hidden data-i18n="Sign out">Sign out</button></div></details></div>
+</header>
+<aside class="sidebar" id="sidebar" aria-label="Main navigation" data-i18n-aria-label="Main navigation">
+  <div class="agentGroup-context"><label for="cluster-switcher" data-i18n="Scope">Scope</label><select id="cluster-switcher"><option value="">All clusters</option></select></div>
+  <div class="nav-group-label" data-i18n="Workbench">Workbench</div>
+  <nav id="platform-nav" aria-label="Work navigation" data-i18n-aria-label="Work navigation"></nav>
+  <div class="nav-group-label" data-i18n="Connections">Connections</div>
+  <nav id="integration-nav" aria-label="Connections" data-i18n-aria-label="Connections"></nav>
+  <div class="sidebar-admin"><div class="nav-group-label" data-i18n="Platform">Platform</div><nav id="admin-nav" aria-label="Platform management" data-i18n-aria-label="Platform management"></nav></div>
+</aside>
+<button id="nav-backdrop" aria-label="Close navigation" data-i18n-aria-label="Close navigation" tabindex="-1" hidden></button>
+<main id="main">
+  <nav id="breadcrumbs" class="breadcrumbs" aria-label="Breadcrumbs" data-i18n-aria-label="Breadcrumbs"></nav>
+  <div class="page-heading"><div><h1 id="page-title">Overview</h1><p id="page-description" class="page-description"></p></div><div class="heading-actions"><div id="page-actions" class="heading-actions"></div></div></div>
+  <div id="alert" class="notice bad" role="alert" hidden></div><div id="data-warning" class="notice warn" role="status" hidden></div>
+
+  <section id="content" class="page-content" aria-busy="true"><div class="loading-state">Loading resources…</div></section>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title"><form id="resource-form"><div class="dialog-heading"><h2 id="dialog-title"></h2><button type="button" id="close-dialog" class="icon-button" aria-label="Close" data-i18n-aria-label="Close">×</button></div><div id="fields"></div><p id="form-error" role="alert"></p><footer><button type="button" id="cancel-dialog" data-i18n="Cancel">Cancel</button><button type="submit" id="submit" class="primary">Submit</button></footer></form></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

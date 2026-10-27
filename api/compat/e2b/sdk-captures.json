@@ -1,0 +1,1755 @@
+[
+  {
+    "body": [
+      {
+        "base64": "5L2g5aW9Cg==",
+        "field": "file",
+        "filename": "hello.txt"
+      }
+    ],
+    "headers": {
+      "Content-Type": "multipart/form-data; boundary=\u003cboundary\u003e",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/files?path=hello.txt",
+    "response": {
+      "body": [
+        {
+          "name": "hello.txt",
+          "path": "\u003chome\u003e/hello.txt",
+          "type": "file"
+        }
+      ],
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": [
+      {
+        "base64": "5byC5q2l",
+        "field": "file",
+        "filename": "async.txt"
+      }
+    ],
+    "headers": {
+      "Content-Type": "multipart/form-data; boundary=\u003cboundary\u003e",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/files?path=async.txt",
+    "response": {
+      "body": [
+        {
+          "name": "async.txt",
+          "path": "\u003chome\u003e/async.txt",
+          "type": "file"
+        }
+      ],
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": [
+      {
+        "base64": "AP8BgA==",
+        "field": "file",
+        "filename": "data.bin"
+      }
+    ],
+    "headers": {
+      "Content-Type": "multipart/form-data; boundary=\u003cboundary\u003e",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/files?path=data.bin",
+    "response": {
+      "body": [
+        {
+          "name": "data.bin",
+          "path": "\u003chome\u003e/data.bin",
+          "type": "file"
+        }
+      ],
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": [
+      {
+        "base64": "AP8BgA==",
+        "field": "file",
+        "filename": "js.bin"
+      }
+    ],
+    "headers": {
+      "Content-Type": "multipart/form-data; boundary=\u003cboundary\u003e",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/files?path=js.bin",
+    "response": {
+      "body": [
+        {
+          "name": "js.bin",
+          "path": "\u003chome\u003e/js.bin",
+          "type": "file"
+        }
+      ],
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": [
+      {
+        "base64": "YQ==",
+        "field": "file",
+        "filename": "js/a"
+      },
+      {
+        "base64": "Yg==",
+        "field": "file",
+        "filename": "js/b"
+      }
+    ],
+    "headers": {
+      "Content-Type": "multipart/form-data; boundary=\u003cboundary\u003e",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/files",
+    "response": {
+      "body": [
+        {
+          "name": "a",
+          "path": "\u003chome\u003e/js/a",
+          "type": "file"
+        },
+        {
+          "name": "b",
+          "path": "\u003chome\u003e/js/b",
+          "type": "file"
+        }
+      ],
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": [
+      {
+        "base64": "YQ==",
+        "field": "file",
+        "filename": "multi/a"
+      },
+      {
+        "base64": "Yg==",
+        "field": "file",
+        "filename": "multi/b"
+      }
+    ],
+    "headers": {
+      "Content-Type": "multipart/form-data; boundary=\u003cboundary\u003e",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/files",
+    "response": {
+      "body": [
+        {
+          "name": "a",
+          "path": "\u003chome\u003e/multi/a",
+          "type": "file"
+        },
+        {
+          "name": "b",
+          "path": "\u003chome\u003e/multi/b",
+          "type": "file"
+        }
+      ],
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "depth": 1,
+      "path": "js"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/ListDir",
+    "response": {
+      "body": {
+        "entries": [
+          {
+            "group": "\u003cidentity\u003e",
+            "mode": 384,
+            "modifiedTime": "\u003ctimestamp\u003e",
+            "name": "a",
+            "owner": "\u003cidentity\u003e",
+            "path": "\u003chome\u003e/js/a",
+            "permissions": "rw-------",
+            "size": "1",
+            "type": "FILE_TYPE_FILE"
+          },
+          {
+            "group": "\u003cidentity\u003e",
+            "mode": 384,
+            "modifiedTime": "\u003ctimestamp\u003e",
+            "name": "b",
+            "owner": "\u003cidentity\u003e",
+            "path": "\u003chome\u003e/js/b",
+            "permissions": "rw-------",
+            "size": "1",
+            "type": "FILE_TYPE_FILE"
+          }
+        ]
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "depth": 1,
+      "path": "multi"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/ListDir",
+    "response": {
+      "body": {
+        "entries": [
+          {
+            "group": "\u003cidentity\u003e",
+            "mode": 384,
+            "modifiedTime": "\u003ctimestamp\u003e",
+            "name": "a",
+            "owner": "\u003cidentity\u003e",
+            "path": "\u003chome\u003e/multi/a",
+            "permissions": "rw-------",
+            "size": "1",
+            "type": "FILE_TYPE_FILE"
+          },
+          {
+            "group": "\u003cidentity\u003e",
+            "mode": 384,
+            "modifiedTime": "\u003ctimestamp\u003e",
+            "name": "b",
+            "owner": "\u003cidentity\u003e",
+            "path": "\u003chome\u003e/multi/b",
+            "permissions": "rw-------",
+            "size": "1",
+            "type": "FILE_TYPE_FILE"
+          }
+        ]
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "destination": "js/c",
+      "source": "js/a"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/Move",
+    "response": {
+      "body": {
+        "entry": {
+          "group": "\u003cidentity\u003e",
+          "mode": 384,
+          "modifiedTime": "\u003ctimestamp\u003e",
+          "name": "c",
+          "owner": "\u003cidentity\u003e",
+          "path": "\u003chome\u003e/js/c",
+          "permissions": "rw-------",
+          "size": "1",
+          "type": "FILE_TYPE_FILE"
+        }
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "destination": "moved.txt",
+      "source": "hello.txt"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/Move",
+    "response": {
+      "body": {
+        "entry": {
+          "group": "\u003cidentity\u003e",
+          "mode": 384,
+          "modifiedTime": "\u003ctimestamp\u003e",
+          "name": "moved.txt",
+          "owner": "\u003cidentity\u003e",
+          "path": "\u003chome\u003e/moved.txt",
+          "permissions": "rw-------",
+          "size": "7",
+          "type": "FILE_TYPE_FILE"
+        }
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "envVars": {},
+      "metadata": {
+        "purpose": "测试%+=value"
+      },
+      "templateID": "base",
+      "timeout": 180
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/v2/sandboxes",
+    "response": {
+      "body": {
+        "clientID": "fixture-binding",
+        "domain": "fixture.invalid",
+        "envdAccessToken": "ae2bd_fixture-not-a-real-secret",
+        "envdVersion": "0.5.2",
+        "sandboxID": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "templateID": "base"
+      },
+      "contentType": "application/json",
+      "status": 201
+    }
+  },
+  {
+    "body": {
+      "envVars": {},
+      "metadata": {},
+      "templateID": "base",
+      "timeout": 180
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/v2/sandboxes",
+    "response": {
+      "body": {
+        "clientID": "fixture-binding",
+        "domain": "fixture.invalid",
+        "envdAccessToken": "ae2bd_fixture-not-a-real-secret",
+        "envdVersion": "0.5.2",
+        "sandboxID": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "templateID": "base"
+      },
+      "contentType": "application/json",
+      "status": 201
+    }
+  },
+  {
+    "body": {
+      "input": {
+        "stdin": "YXN5bmMgc3RkaW4="
+      },
+      "process": {
+        "pid": "\u003cpid\u003e"
+      }
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/SendInput",
+    "response": {
+      "body": {},
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "input": {
+        "stdin": "aGVsbG8g5LiW55WMCg=="
+      },
+      "process": {
+        "pid": "\u003cpid\u003e"
+      }
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/SendInput",
+    "response": {
+      "body": {},
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "input": {
+        "stdin": "aGVsbG8g5LiW55WMCg=="
+      },
+      "process": {
+        "pid": "\u003cpid\u003e"
+      }
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/SendInput",
+    "response": {
+      "body": {},
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "metadata": {
+        "purpose": "测试%+=value"
+      },
+      "templateID": "base",
+      "timeout": 180
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/v2/sandboxes",
+    "response": {
+      "body": {
+        "clientID": "fixture-binding",
+        "domain": "fixture.invalid",
+        "envdAccessToken": "ae2bd_fixture-not-a-real-secret",
+        "envdVersion": "0.5.2",
+        "sandboxID": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "templateID": "base"
+      },
+      "contentType": "application/json",
+      "status": 201
+    }
+  },
+  {
+    "body": {
+      "path": "directory"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/MakeDir",
+    "response": {
+      "body": {
+        "code": "already_exists",
+        "message": "Path already exists"
+      },
+      "contentType": "application/json",
+      "status": 409
+    }
+  },
+  {
+    "body": {
+      "path": "directory"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/MakeDir",
+    "response": {
+      "body": {
+        "entry": {
+          "group": "\u003cidentity\u003e",
+          "mode": 448,
+          "modifiedTime": "\u003ctimestamp\u003e",
+          "name": "directory",
+          "owner": "\u003cidentity\u003e",
+          "path": "\u003chome\u003e/directory",
+          "permissions": "rwx------",
+          "size": "40",
+          "type": "FILE_TYPE_DIRECTORY"
+        }
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "path": "js-directory"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/MakeDir",
+    "response": {
+      "body": {
+        "code": "already_exists",
+        "message": "Path already exists"
+      },
+      "contentType": "application/json",
+      "status": 409
+    }
+  },
+  {
+    "body": {
+      "path": "js-directory"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/MakeDir",
+    "response": {
+      "body": {
+        "entry": {
+          "group": "\u003cidentity\u003e",
+          "mode": 448,
+          "modifiedTime": "\u003ctimestamp\u003e",
+          "name": "js-directory",
+          "owner": "\u003cidentity\u003e",
+          "path": "\u003chome\u003e/js-directory",
+          "permissions": "rwx------",
+          "size": "40",
+          "type": "FILE_TYPE_DIRECTORY"
+        }
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "path": "js/a"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/Stat",
+    "response": {
+      "body": {
+        "entry": {
+          "group": "\u003cidentity\u003e",
+          "mode": 384,
+          "modifiedTime": "\u003ctimestamp\u003e",
+          "name": "a",
+          "owner": "\u003cidentity\u003e",
+          "path": "\u003chome\u003e/js/a",
+          "permissions": "rw-------",
+          "size": "1",
+          "type": "FILE_TYPE_FILE"
+        }
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "path": "js/c"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/Remove",
+    "response": {
+      "body": {},
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "path": "js/c"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/Stat",
+    "response": {
+      "body": {
+        "code": "not_found",
+        "message": "File operation failed"
+      },
+      "contentType": "application/json",
+      "status": 404
+    }
+  },
+  {
+    "body": {
+      "path": "moved.txt"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/Remove",
+    "response": {
+      "body": {},
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "path": "moved.txt"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/Stat",
+    "response": {
+      "body": {
+        "code": "not_found",
+        "message": "File operation failed"
+      },
+      "contentType": "application/json",
+      "status": 404
+    }
+  },
+  {
+    "body": {
+      "path": "moved.txt"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/Stat",
+    "response": {
+      "body": {
+        "entry": {
+          "group": "\u003cidentity\u003e",
+          "mode": 384,
+          "modifiedTime": "\u003ctimestamp\u003e",
+          "name": "moved.txt",
+          "owner": "\u003cidentity\u003e",
+          "path": "\u003chome\u003e/moved.txt",
+          "permissions": "rw-------",
+          "size": "7",
+          "type": "FILE_TYPE_FILE"
+        }
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "path": "multi/a"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/filesystem.Filesystem/Stat",
+    "response": {
+      "body": {
+        "entry": {
+          "group": "\u003cidentity\u003e",
+          "mode": 384,
+          "modifiedTime": "\u003ctimestamp\u003e",
+          "name": "a",
+          "owner": "\u003cidentity\u003e",
+          "path": "\u003chome\u003e/multi/a",
+          "permissions": "rw-------",
+          "size": "1",
+          "type": "FILE_TYPE_FILE"
+        }
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "cat"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": true
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "cat"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": true
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "cat"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": true
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "exit 7"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": false
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "printf async; printf error \u003e\u00262"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": false
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "printf connected"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": false
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "printf connected"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": false
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "printf failed; exit 7"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": false
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "printf first; sleep 0.25; printf second; printf err \u003e\u00262"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": false
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "printf first; sleep 0.25; printf second; printf err \u003e\u00262"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": false
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "sleep 0.3; printf reconnect"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": false
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "sleep 0.3; printf reconnect"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": false
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "sleep 30"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": false
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "args": [
+          "-l",
+          "-c",
+          "sleep 30"
+        ],
+        "cmd": "/bin/bash"
+      },
+      "stdin": false
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Start",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "pid": "\u003cpid\u003e"
+      },
+      "signal": "SIGNAL_SIGKILL"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/SendSignal",
+    "response": {
+      "body": {},
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "pid": "\u003cpid\u003e"
+      },
+      "signal": "SIGNAL_SIGKILL"
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/SendSignal",
+    "response": {
+      "body": {},
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "pid": "\u003cpid\u003e"
+      }
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Connect",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "pid": "\u003cpid\u003e"
+      }
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/connect+json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/Connect",
+    "response": {
+      "contentType": "application/connect+json",
+      "firstFrame": {
+        "event": {
+          "start": {
+            "pid": "\u003cpid\u003e"
+          }
+        }
+      },
+      "framing": "standard-connect-server-stream",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "pid": "\u003cpid\u003e"
+      }
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/CloseStdin",
+    "response": {
+      "body": {},
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "pid": "\u003cpid\u003e"
+      }
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/CloseStdin",
+    "response": {
+      "body": {},
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "process": {
+        "pid": "\u003cpid\u003e"
+      }
+    },
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/CloseStdin",
+    "response": {
+      "body": {},
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "timeout": 120
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/sandboxes/sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa/timeout",
+    "response": {
+      "contentType": "",
+      "status": 204
+    }
+  },
+  {
+    "body": {
+      "timeout": 120
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/sandboxes/sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa/timeout",
+    "response": {
+      "contentType": "",
+      "status": 204
+    }
+  },
+  {
+    "body": {
+      "timeout": 120
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/v2/sandboxes/sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa/connect",
+    "response": {
+      "body": {
+        "clientID": "fixture-binding",
+        "domain": "fixture.invalid",
+        "envdAccessToken": "ae2bd_fixture-not-a-real-secret",
+        "envdVersion": "0.5.2",
+        "sandboxID": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "templateID": "base"
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {
+      "timeout": 120
+    },
+    "headers": {
+      "Content-Type": "application/json",
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/v2/sandboxes/sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa/connect",
+    "response": {
+      "body": {
+        "clientID": "fixture-binding",
+        "domain": "fixture.invalid",
+        "envdAccessToken": "ae2bd_fixture-not-a-real-secret",
+        "envdVersion": "0.5.2",
+        "sandboxID": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "templateID": "base"
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {},
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/List",
+    "response": {
+      "body": {
+        "processes": [
+          {
+            "config": {
+              "args": [
+                "-l",
+                "-c",
+                "sleep 30"
+              ],
+              "cmd": "/bin/bash"
+            },
+            "pid": "\u003cpid\u003e"
+          }
+        ]
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "body": {},
+    "headers": {
+      "Connect-Protocol-Version": "1",
+      "Content-Type": "application/json",
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "POST",
+    "path": "/process.Process/List",
+    "response": {
+      "body": {
+        "processes": [
+          {
+            "config": {
+              "args": [
+                "-l",
+                "-c",
+                "sleep 30"
+              ],
+              "cmd": "/bin/bash"
+            },
+            "pid": "\u003cpid\u003e"
+          }
+        ]
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "headers": {
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "GET",
+    "path": "/files?path=async.txt",
+    "response": {
+      "base64": "5byC5q2l",
+      "contentType": "application/octet-stream",
+      "status": 200
+    }
+  },
+  {
+    "headers": {
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "GET",
+    "path": "/files?path=data.bin",
+    "response": {
+      "base64": "AP8BgA==",
+      "contentType": "application/octet-stream",
+      "status": 200
+    }
+  },
+  {
+    "headers": {
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "GET",
+    "path": "/files?path=hello.txt",
+    "response": {
+      "base64": "5L2g5aW9Cg==",
+      "contentType": "application/octet-stream",
+      "status": 200
+    }
+  },
+  {
+    "headers": {
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "GET",
+    "path": "/files?path=js.bin",
+    "response": {
+      "base64": "AP8BgA==",
+      "contentType": "application/octet-stream",
+      "status": 200
+    }
+  },
+  {
+    "headers": {
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "GET",
+    "path": "/health",
+    "response": {
+      "contentType": "",
+      "status": 204
+    }
+  },
+  {
+    "headers": {
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "GET",
+    "path": "/health",
+    "response": {
+      "contentType": "",
+      "status": 204
+    }
+  },
+  {
+    "headers": {
+      "E2b-Sandbox-Id": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "E2b-Sandbox-Port": "49983",
+      "X-Access-Token": "ae2bd_fixture-not-a-real-secret"
+    },
+    "method": "GET",
+    "path": "/health",
+    "response": {
+      "contentType": "",
+      "status": 204
+    }
+  },
+  {
+    "headers": {
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "DELETE",
+    "path": "/sandboxes/sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "response": {
+      "contentType": "",
+      "status": 204
+    }
+  },
+  {
+    "headers": {
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "DELETE",
+    "path": "/sandboxes/sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "response": {
+      "contentType": "",
+      "status": 204
+    }
+  },
+  {
+    "headers": {
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "DELETE",
+    "path": "/sandboxes/sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "response": {
+      "contentType": "",
+      "status": 204
+    }
+  },
+  {
+    "headers": {
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "GET",
+    "path": "/sandboxes/sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "response": {
+      "body": {
+        "clientID": "fixture-binding",
+        "cpuCount": 1,
+        "diskSizeMB": 1024,
+        "endAt": "\u003ctimestamp\u003e",
+        "envdVersion": "0.5.2",
+        "memoryMB": 512,
+        "metadata": {},
+        "sandboxID": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "startedAt": "\u003ctimestamp\u003e",
+        "state": "running",
+        "templateID": "base"
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "headers": {
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "GET",
+    "path": "/sandboxes/sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "response": {
+      "body": {
+        "clientID": "fixture-binding",
+        "cpuCount": 1,
+        "diskSizeMB": 1024,
+        "endAt": "\u003ctimestamp\u003e",
+        "envdVersion": "0.5.2",
+        "memoryMB": 512,
+        "metadata": {},
+        "sandboxID": "sbx-aaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "startedAt": "\u003ctimestamp\u003e",
+        "state": "running",
+        "templateID": "base"
+      },
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "headers": {
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "GET",
+    "path": "/v2/sandboxes?metadata=purpose%3D%2525E6%2525B5%25258B%2525E8%2525AF%252595%252525%25252B%25253Dvalue\u0026limit=1",
+    "response": {
+      "body": [],
+      "contentType": "application/json",
+      "status": 200
+    }
+  },
+  {
+    "headers": {
+      "X-API-Key": "ae2bk_fixture-not-a-real-secret"
+    },
+    "method": "GET",
+    "path": "/v2/sandboxes?metadata=purpose%3D%2525E6%2525B5%25258B%2525E8%2525AF%252595%252525%25252B%25253Dvalue\u0026limit=1",
+    "response": {
+      "body": [],
+      "contentType": "application/json",
+      "status": 200
+    }
+  }
+]

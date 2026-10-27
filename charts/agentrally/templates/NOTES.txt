@@ -1,0 +1,15 @@
+AgentRally installed in namespace {{ .Release.Namespace }}.
+Backend Service: {{ include "agentrally.backend.fullname" . }}:{{ .Values.backend.service.port }}
+Bootstrap Secret: {{ include "agentrally.backend.bootstrapSecret" . }}
+Change the initial administrator password on first login.
+{{- if .Values.ui.enabled }}
+Console Service: {{ include "agentrally.ui.fullname" . }}:{{ .Values.ui.service.port }}
+Backend origin used by the console: {{ include "agentrally.ui.backendURL" . }}
+{{- if .Values.ui.web.hostname }}
+Console URL: https://{{ .Values.ui.web.hostname }}
+{{- end }}
+{{- end }}
+
+Configure backend.auth.publicURL to the exact console origin before login.
+For local HTTP, also set backend.auth.cookieSecure=false and port-forward the
+console Service. SQLite PVC and bootstrap Secret are retained on uninstall.
