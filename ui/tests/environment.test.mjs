@@ -26,6 +26,8 @@ test("ordinary settings and credentials serialize to distinct native env sources
   const env = environmentVariables([
     { name: "MODE", source: "value", value: "production" },
     { name: "EMPTY", source: "value", value: "" },
+    { name: "app.mode", source: "value", value: "prod" },
+    { name: "1MODE", source: "value", value: "native" },
     {
       name: "API_TOKEN",
       source: "secret",
@@ -37,61 +39,14 @@ test("ordinary settings and credentials serialize to distinct native env sources
   assert.deepEqual(env, [
     { name: "MODE", value: "production" },
     { name: "EMPTY", value: "" },
+    { name: "app.mode", value: "prod" },
+    { name: "1MODE", value: "native" },
     {
       name: "API_TOKEN",
       valueFrom: { secretKeyRef: { name: "credentials", key: "token" } },
     },
   ]);
   assert.doesNotMatch(JSON.stringify(env), /must-not-leak/);
-});
-
-test("creation merges form variables into runtime and preserves advanced env", () => {
-  const spec = definitionSpec(
-    {
-      image: "agent:v2",
-      container: {
-        image: "agent:v1",
-        env: [
-          { name: "MODE", value: "old" },
-          {
-            name: "POD",
-            valueFrom: { fieldRef: { fieldPath: "metadata.name" } },
-          },
-        ],
-        envFrom: [{ configMapRef: { name: "defaults" } }],
-      },
-      environment: [
-        { name: "MODE", source: "value", value: "new" },
-        {
-          name: "TOKEN",
-          source: "secret",
-          secretName: "credentials",
-          secretKey: "token",
-        },
-      ],
-    },
-    "demo",
-  );
-  assert.deepEqual(spec.container.envFrom, [
-    { configMapRef: { name: "defaults" } },
-  ]);
-  const env = spec.container.env;
-  assert.equal(env.length, 3);
-  assert.deepEqual(env[0].valueFrom, {
-    fieldRef: { fieldPath: "metadata.name" },
-  });
-  assert.equal(env[1].value, "new");
-  assert.equal(env[2].valueFrom.secretKeyRef.key, "token");
-  assert.deepEqual(
-    environmentVariables([
-      { name: "app.mode", value: "prod" },
-      { name: "1MODE", value: "native" },
-    ]),
-    [
-      { name: "app.mode", value: "prod" },
-      { name: "1MODE", value: "native" },
-    ],
-  );
 });
 
 test("editing roundtrips native references, optional Secrets, envFrom and other runtime settings", () => {

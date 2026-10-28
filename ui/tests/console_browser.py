@@ -77,6 +77,24 @@ def main():
             assert page.locator('.cluster-metrics .metric strong').all_text_contents() == ['2', '2', '2', '0']
             assert page.locator('.cluster-overview .state-breakdown').count() == 1
             page.screenshot(path=str(output / 'cluster-overview.png'), full_page=True)
+            # Operator idle suspension changes observations, not running intent.
+            agent = fixture.instances['research/agent']
+            running_status = copy.deepcopy(agent['status'])
+            generation = agent['metadata']['generation']
+            agent['status']['conditions'] = [
+                {'type': 'Ready', 'status': 'False', 'observedGeneration': generation},
+                {'type': 'Suspended', 'status': 'True', 'observedGeneration': generation},
+            ]
+            agent['status']['timings'] = {'suspendedAt': '2026-10-23T00:00:00Z'}
+            page.reload()
+            page.locator('.cluster-overview').wait_for()
+            assert page.locator('.cluster-metrics .metric strong').all_text_contents() == ['2', '2', '1', '1']
+            page.goto(base + '/clusters/east/agent-groups/research/instances/agent')
+            page.locator('#content .details').first.get_by_text('Suspended', exact=True).wait_for()
+            assert 'Resuming' not in page.locator('#content .details').first.inner_text()
+            agent['status'] = running_status
+            page.goto(base + '/clusters/east')
+            page.locator('.cluster-overview').wait_for()
             page.locator('.tabs a[href="/clusters/east/capabilities"]').click()
             page.get_by_role('heading', name='RuntimeClasses', exact=True).wait_for()
             assert page.locator('#content pre').count() == 0, 'Native inventory JSON must be removed'

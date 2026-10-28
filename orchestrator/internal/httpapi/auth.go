@@ -271,10 +271,3 @@ func (s *Server) members(w http.ResponseWriter, r *http.Request, agentGroup stri
 	}
 	w.WriteHeader(204)
 }
-
-func roleFor(user api.User, agentGroup *metadata.ManagementRecord) api.AgentGroupRole {
-	if user.PlatformAdmin {
-		return api.RoleOwner
-	}
-	return agentGroup.Spec.Members[user.ID]
-}

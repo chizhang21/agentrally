@@ -9,12 +9,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -209,6 +211,61 @@ func TestNativeGroupCreationBindsCreatorAndRemovedRoutes(t *testing.T) {
 		if got := f.request("GET", path, "", ""); got.Code != 404 {
 			t.Fatal("removed route retained", path, got.Code)
 		}
+	}
+}
+
+type unavailableGroupGrants struct{ metadata.Repository }
+
+func (unavailableGroupGrants) Transaction(context.Context, func(metadata.Repository) error) error {
+	return errors.New("group grant storage unavailable")
+}
+
+func TestNativeGroupCreationRollbackPreservesConcurrentChanges(t *testing.T) {
+	for _, state := range []string{"unchanged", "updated", "recreated"} {
+		t.Run(state, func(t *testing.T) {
+			f := fixtureNative(t, false)
+			f.server.Store.Repository = unavailableGroupGrants{f.server.Store.Repository}
+			f.client.PrependReactor("create", "agentgroups", func(action ktesting.Action) (bool, runtime.Object, error) {
+				created := action.(ktesting.CreateAction).GetObject().(*unstructured.Unstructured).DeepCopy()
+				created.SetUID("created-uid")
+				created.SetResourceVersion("1")
+				current := created.DeepCopy()
+				if state != "unchanged" {
+					current.SetResourceVersion("2")
+					current.SetLabels(map[string]string{"updated-by": "gitops"})
+				}
+				if state == "recreated" {
+					current.SetUID("replacement-uid")
+				}
+				return true, created, f.client.Tracker().Create(groupGVR, current, "")
+			})
+			// The fake client does not enforce Kubernetes delete preconditions.
+			f.client.PrependReactor("delete", "agentgroups", func(action ktesting.Action) (bool, runtime.Object, error) {
+				deletion := action.(ktesting.DeleteAction)
+				obj, err := f.client.Tracker().Get(groupGVR, "", deletion.GetName())
+				if err != nil {
+					return true, nil, err
+				}
+				current := obj.(*unstructured.Unstructured)
+				preconditions := deletion.GetDeleteOptions().Preconditions
+				if preconditions != nil && (preconditions.UID != nil && *preconditions.UID != current.GetUID() || preconditions.ResourceVersion != nil && *preconditions.ResourceVersion != current.GetResourceVersion()) {
+					return true, nil, apierrors.NewConflict(groupGVR.GroupResource(), current.GetName(), errors.New("delete precondition failed"))
+				}
+				return false, nil, nil
+			})
+			response := f.request("POST", "/v1/clusters/east/agent-groups", `{"name":"created","spec":{}}`, "")
+			if response.Code != 500 {
+				t.Fatalf("grant failure: %d %s", response.Code, response.Body.String())
+			}
+			obj, err := f.client.Tracker().Get(groupGVR, "", "created")
+			if state == "unchanged" {
+				if !apierrors.IsNotFound(err) {
+					t.Fatalf("unchanged creation was not rolled back: %v", err)
+				}
+			} else if err != nil || obj.(*unstructured.Unstructured).GetLabels()["updated-by"] != "gitops" {
+				t.Fatalf("rollback deleted another writer's resource: %v", err)
+			}
+		})
 	}
 }
 

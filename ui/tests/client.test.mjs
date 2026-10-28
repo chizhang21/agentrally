@@ -38,10 +38,6 @@ test("native defaults leave security to the Operator and require complete refere
     /requires/,
   );
   assert.throws(() => definitionSpec({}, "demo"), /image/);
-  assert.throws(
-    () => definitionSpec({ image: "agent:v1", container: "[]" }, "demo"),
-    /object/,
-  );
 });
 
 test("external SandboxTemplates use only templateRef and keep template configuration external", () => {

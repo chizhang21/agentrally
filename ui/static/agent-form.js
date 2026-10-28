@@ -123,14 +123,7 @@ export function definitionSpec(form, group, original) {
     if (changed("agentContainer"))
       setText(spec, "agentContainer", value("agentContainer"));
   } else {
-    if (
-      form.container !== undefined &&
-      (!form.container ||
-        typeof form.container !== "object" ||
-        Array.isArray(form.container))
-    )
-      throw new Error(t("Runtime settings must be an object"));
-    const runtime = spec.container || structuredClone(form.container || {});
+    const runtime = spec.container || {};
     if (changed("template")) {
       if (!["generic", "assistant", "coding"].includes(source))
         throw new Error(t("Select a valid built-in template"));
@@ -217,7 +210,7 @@ export function definitionSpec(form, group, original) {
     source !== "external" &&
     (!editing || !same(form.environment, initial.environment))
   )
-    applyEnvironment(spec, form.environment, !editing);
+    applyEnvironment(spec, form.environment);
   return spec;
 }
 
@@ -445,7 +438,7 @@ export function environmentRows(spec) {
     };
   });
 }
-export function applyEnvironment(spec, rows, merge = false) {
+export function applyEnvironment(spec, rows) {
   const env = environmentVariables(rows);
   const reserved = new Set([
     ...(spec.modelProvider
@@ -467,13 +460,7 @@ export function applyEnvironment(spec, rows, merge = false) {
       ),
     );
   const container = agentRuntime(spec);
-  const names = new Set(env.map((item) => item.name));
-  container.env = [
-    ...(merge
-      ? (container.env || []).filter((item) => !names.has(item.name))
-      : []),
-    ...env,
-  ];
+  container.env = env;
   if (!container.env.length) delete container.env;
   return spec;
 }
@@ -548,7 +535,10 @@ export function instanceSpec(form, group, original) {
       delete spec.workspace.volumeClaimTemplate;
     } else if (source === "private") {
       const originalWorkspace = structuredClone(spec.workspace);
-      if (originalWorkspace) delete originalWorkspace.existingClaimRef;
+      if (originalWorkspace) {
+        delete originalWorkspace.existingClaimRef;
+        delete originalWorkspace.exclusive;
+      }
       const workspaceSpec = originalWorkspace
         ? { workspace: originalWorkspace }
         : {};
@@ -589,12 +579,13 @@ export function instanceSpec(form, group, original) {
 export function instanceState(resource) {
   if (resource.metadata.deletionTimestamp) return "Deleting";
   if (conditionState(resource, "Expired") === "True") return "Expired";
-  if (resource.spec.operatingMode === "Suspended") {
-    if (!resource.status?.sandboxName) return "Not started";
-    return conditionState(resource, "Suspended") === "True"
-      ? "Suspended"
-      : "Suspending";
-  }
+  if (
+    resource.spec.operatingMode === "Suspended" &&
+    !resource.status?.sandboxName
+  )
+    return "Not started";
+  if (conditionState(resource, "Suspended") === "True") return "Suspended";
+  if (resource.spec.operatingMode === "Suspended") return "Suspending";
   if (conditionState(resource) === "True") return "Running";
   if (resource.status?.timings?.suspendedAt) return "Resuming";
   return conditionState(resource) === "False" ? "Not ready" : "Starting";

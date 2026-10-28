@@ -497,7 +497,6 @@ export default {
   "Select an existing SandboxTemplate": "请选择已有 SandboxTemplate",
   "Configure environment variables in the referenced SandboxTemplate":
     "请在引用的 SandboxTemplate 中配置环境变量",
-  "Runtime settings must be an object": "运行配置必须是 JSON 对象",
   "An Agent image is required": "必须填写 Agent 镜像",
   "Model provider requires URL, model, Secret and key":
     "模型提供方需要填写 URL、模型名称、Secret 和键名",

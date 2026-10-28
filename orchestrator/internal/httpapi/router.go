@@ -60,14 +60,6 @@ func methodNotAllowed(c *gin.Context) {
 	http.Error(c.Writer, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 }
 
-func redirectSlash(w http.ResponseWriter, r *http.Request) {
-	target := r.URL.EscapedPath() + "/"
-	if r.URL.RawQuery != "" {
-		target += "?" + r.URL.RawQuery
-	}
-	http.Redirect(w, r, target, http.StatusMovedPermanently)
-}
-
 // Preserve ServeMux's canonical-path redirects without cleaning encoded path segments.
 func canonicalRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

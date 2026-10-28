@@ -127,7 +127,18 @@ test("overview readiness uses current observations and classifies suspended and 
       spec: { operatingMode: options.suspended ? "Suspended" : "Running" },
       status: {
         conditions: status
-          ? [{ type: "Ready", status, observedGeneration: 1 }]
+          ? [
+              { type: "Ready", status, observedGeneration: 1 },
+              ...(options.observedSuspended !== undefined
+                ? [
+                    {
+                      type: "Suspended",
+                      status: options.observedSuspended ? "True" : "False",
+                      observedGeneration: 1,
+                    },
+                  ]
+                : []),
+            ]
           : [],
       },
     },
@@ -143,14 +154,17 @@ test("overview readiness uses current observations and classifies suspended and 
       item("False"),
       item("True", { generation: 2 }),
       item(),
-      item("True", { suspended: true }),
+      item("False", { suspended: true, observedSuspended: true }),
+      item("False", { suspended: true, observedSuspended: false }),
+      item("False", { observedSuspended: true }),
+      item("False", { observedSuspended: true, generation: 2 }),
       item("True", { deleting: true }),
     ],
   });
   assert.deepEqual(summary.groups, { total: 3, ready: 1, complete: true });
   assert.deepEqual(summary.agents, {
-    total: 6,
-    states: { ready: 1, notReady: 1, unknown: 2, suspended: 1, deleting: 1 },
+    total: 9,
+    states: { ready: 1, notReady: 2, unknown: 3, suspended: 2, deleting: 1 },
     complete: true,
   });
 });

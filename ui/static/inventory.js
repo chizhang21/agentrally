@@ -75,7 +75,8 @@ export function summarizeCluster({
   };
   for (const { resource } of instances) {
     if (resource.metadata.deletionTimestamp) states.deleting++;
-    else if (resource.spec.operatingMode === "Suspended") states.suspended++;
+    else if (conditionState(resource, "Suspended") === "True")
+      states.suspended++;
     else {
       const ready = conditionState(resource);
       states[

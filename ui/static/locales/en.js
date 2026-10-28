@@ -510,7 +510,6 @@ export default {
   "Select an existing SandboxTemplate": "Select an existing SandboxTemplate",
   "Configure environment variables in the referenced SandboxTemplate":
     "Configure environment variables in the referenced SandboxTemplate",
-  "Runtime settings must be an object": "Runtime settings must be an object",
   "An Agent image is required": "An Agent image is required",
   "Model provider requires URL, model, Secret and key":
     "Model provider requires URL, model, Secret and key",

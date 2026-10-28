@@ -16,6 +16,7 @@ const original = () => ({
   interaction: { type: "HTTPRoute", port: 8080 },
   workspace: {
     existingClaimRef: { name: "retained" },
+    exclusive: true,
     mountPath: "/workspace",
     readOnly: false,
   },
@@ -108,6 +109,23 @@ test("private overrides preserve native PVC fields and external references have 
   );
   assert.deepEqual(external.workspace.existingClaimRef, { name: "retained" });
   assert.equal(external.workspace.volumeClaimTemplate, undefined);
+  external.workspace.exclusive = true;
+  const privateWorkspace = instanceSpec(
+    {
+      ...instanceValues(external),
+      workspaceSource: "private",
+      workspaceSize: "10Gi",
+    },
+    "team",
+    external,
+  ).workspace;
+  assert.equal(privateWorkspace.existingClaimRef, undefined);
+  assert.equal(privateWorkspace.exclusive, undefined);
+  assert.equal(
+    privateWorkspace.volumeClaimTemplate.resources.requests.storage,
+    "10Gi",
+  );
+  assert.equal(external.workspace.exclusive, true);
   assert.equal(
     instanceSpec(
       { ...instanceValues(external), workspaceSource: "inherit" },
@@ -121,22 +139,28 @@ test("unallocated suspended instances are not reported as previously paused exec
   const instance = {
     metadata: { generation: 2 },
     spec: { operatingMode: "Suspended" },
-    status: {},
+    status: {
+      conditions: [
+        { type: "Suspended", status: "True", observedGeneration: 2 },
+      ],
+    },
   };
   assert.equal(instanceState(instance), "Not started");
   instance.status.sandboxName = "sandbox";
+  instance.status.conditions = [];
   assert.equal(instanceState(instance), "Suspending");
   instance.status.conditions = [
     { type: "Suspended", status: "True", observedGeneration: 2 },
   ];
   assert.equal(instanceState(instance), "Suspended");
   instance.spec.operatingMode = "Running";
+  instance.metadata.generation++;
   instance.status.timings = { suspendedAt: "2026-10-23T00:00:00Z" };
   assert.equal(instanceState(instance), "Resuming");
   instance.status.conditions.push({
     type: "Ready",
     status: "True",
-    observedGeneration: 2,
+    observedGeneration: 3,
   });
   assert.equal(instanceState(instance), "Running");
 });

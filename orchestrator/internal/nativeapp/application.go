@@ -31,10 +31,6 @@ type InstanceRef struct {
 	Group     GroupRef
 	Name, UID string
 }
-type ExecutionRef struct {
-	Claim               InstanceRef
-	PodUID, ContainerID string
-}
 type Application struct {
 	Repository metadata.Repository
 	Clusters   clusters.Registry
@@ -192,16 +188,6 @@ func (a *Application) UpdateInstance(ctx context.Context, p Principal, ref Insta
 		return nil, metadata.ErrConflict
 	}
 	return a.Clusters[ref.Group.ClusterID].Client.Resource(Instances).Namespace(ref.Group.Namespace).Update(ctx, obj, metav1.UpdateOptions{FieldValidation: "Strict"})
-}
-func (a *Application) DeleteInstance(ctx context.Context, p Principal, ref InstanceRef, rv string) error {
-	obj, err := a.GetInstance(ctx, p, ref)
-	if err != nil {
-		return err
-	}
-	if rv != obj.GetResourceVersion() {
-		return metadata.ErrConflict
-	}
-	return deleteExact(ctx, a.Clusters[ref.Group.ClusterID].Client.Resource(Instances).Namespace(ref.Group.Namespace), obj)
 }
 func deleteExact(ctx context.Context, resources dynamic.ResourceInterface, obj *unstructured.Unstructured) error {
 	uid, rv := obj.GetUID(), obj.GetResourceVersion()

@@ -84,15 +84,11 @@ func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, 200, map[string]any{"items": out.Items})
 }
-func (s *Server) groupView(r *http.Request, cluster string, obj *unstructured.Unstructured) (map[string]any, error) {
+func groupView(cluster string, obj *unstructured.Unstructured, role api.AgentGroupRole) map[string]any {
 	id := store.MembershipID(cluster, string(obj.GetUID()))
-	role, err := nativeapp.Role(r.Context(), s.Store.Repository, current(r), cluster, string(obj.GetUID()))
-	if err != nil {
-		return nil, err
-	}
 	obj = obj.DeepCopy()
 	obj.SetManagedFields(nil)
-	return map[string]any{"resource": obj, "role": role, "membershipId": id}, nil
+	return map[string]any{"resource": obj, "role": role, "membershipId": id}
 }
 func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) {
 	c := s.cluster(w, r)
@@ -106,7 +102,7 @@ func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) {
 	}
 	items := []any{}
 	for _, obj := range list.Items {
-		view, err := s.groupView(r, c.Summary.ID, &obj)
+		role, err := nativeapp.Role(r.Context(), s.Store.Repository, current(r), c.Summary.ID, string(obj.GetUID()))
 		if errors.Is(err, store.ErrForbidden) {
 			continue
 		}
@@ -114,7 +110,7 @@ func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) {
 			problem(w, err)
 			return
 		}
-		items = append(items, view)
+		items = append(items, groupView(c.Summary.ID, &obj, role))
 	}
 	reply(w, 200, map[string]any{"items": items})
 }
@@ -176,21 +172,21 @@ func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err = s.Store.EnsureGroup(r.Context(), c.Summary.ID, obj.GetName(), string(obj.GetUID()), current(r).ID); err != nil {
-		// Roll back only the object created by this request, never an object with a
-		// reused name. Kubernetes/Core retain their normal finalizer semantics.
+		// Roll back only the unchanged creation. Preserve concurrent updates and
+		// replacements; Kubernetes/Core retain their normal finalizer semantics.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
 		defer cancel()
-		uid := obj.GetUID()
-		_ = c.Client.Resource(groupGVR).Delete(ctx, obj.GetName(), metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}})
+		uid, rv := obj.GetUID(), obj.GetResourceVersion()
+		_ = c.Client.Resource(groupGVR).Delete(ctx, obj.GetName(), metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &rv}})
 		problem(w, err)
 		return
 	}
-	view, err := s.groupView(r, c.Summary.ID, obj)
+	role, err := nativeapp.Role(r.Context(), s.Store.Repository, current(r), c.Summary.ID, string(obj.GetUID()))
 	if err != nil {
 		problem(w, err)
 		return
 	}
-	reply(w, 201, view)
+	reply(w, 201, groupView(c.Summary.ID, obj, role))
 }
 func (s *Server) authorizedGroup(w http.ResponseWriter, r *http.Request) (*clusters.Cluster, *unstructured.Unstructured, api.AgentGroupRole) {
 	c := s.cluster(w, r)
@@ -207,12 +203,12 @@ func (s *Server) authorizedGroup(w http.ResponseWriter, r *http.Request) (*clust
 		problem(w, err)
 		return nil, nil, ""
 	}
-	view, err := s.groupView(r, c.Summary.ID, obj)
+	role, err := nativeapp.Role(r.Context(), s.Store.Repository, current(r), c.Summary.ID, string(obj.GetUID()))
 	if err != nil {
 		problem(w, err)
 		return nil, nil, ""
 	}
-	return c, obj, view["role"].(api.AgentGroupRole)
+	return c, obj, role
 }
 func (s *Server) groupRequest(w http.ResponseWriter, r *http.Request) {
 	c, obj, role := s.authorizedGroup(w, r)
@@ -220,12 +216,7 @@ func (s *Server) groupRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if readOnly(r.Method) {
-		view, err := s.groupView(r, c.Summary.ID, obj)
-		if err != nil {
-			problem(w, err)
-			return
-		}
-		reply(w, 200, view)
+		reply(w, 200, groupView(c.Summary.ID, obj, role))
 		return
 	}
 	if role != api.RoleOwner {
