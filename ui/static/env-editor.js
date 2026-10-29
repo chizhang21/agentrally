@@ -4,14 +4,23 @@ import { environmentRows } from "./agent-form.js";
 
 // Only Secret names and key names enter this component. Secret data stays in Kubernetes.
 export class EnvironmentEditor {
-  constructor(host, secrets, spec) {
+  constructor(host, secrets, spec, createSecret) {
     this.host = host;
     this.secrets = secrets.filter((item) => !item.deleting);
     this.rows = spec ? environmentRows(spec) : [];
-    host.addEventListener("click", (event) => {
+    this.createSecret = createSecret;
+    host.addEventListener("click", async (event) => {
       const target = event.target.closest("button[data-env-action]");
       if (!target) return;
-      if (target.dataset.envAction === "add")
+      if (target.dataset.envAction === "create-secret") {
+        const row = this.rows[Number(target.dataset.index)];
+        const secret = await this.createSecret();
+        if (!secret || !this.host.isConnected || !this.rows.includes(row))
+          return;
+        this.secrets.push(secret);
+        row.secretName = secret.name;
+        row.secretKey = secret.keys[0] || "";
+      } else if (target.dataset.envAction === "add")
         this.rows.push({ name: "", source: "value", value: "" });
       else this.rows.splice(Number(target.dataset.index), 1);
       this.render();
@@ -78,7 +87,7 @@ export class EnvironmentEditor {
                   this.secrets.map((item) => item.name),
                   row.secretName,
                   "Select Secret",
-                )}</select><select ${attrs("secretKey")} required>${options(this.secrets.find((item) => item.name === row.secretName)?.keys || [], row.secretKey, "Select key")}</select>`
+                )}</select><select ${attrs("secretKey")} required>${options(this.secrets.find((item) => item.name === row.secretName)?.keys || [], row.secretKey, "Select key")}</select>${this.createSecret ? `<button type="button" data-env-action="create-secret" data-index="${index}">${escape(t("Create Secret"))}</button>` : ""}`
               : native
                 ? ""
                 : `<input ${attrs("value")} value="${escape(row.value ?? "")}" autocomplete="off">`;

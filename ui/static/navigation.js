@@ -4,6 +4,7 @@ export const scopedURL = (path, clusterId) =>
   path + (clusterId ? `?cluster=${encodeURIComponent(clusterId)}` : "");
 
 export function navigationSection(route) {
+  if (["users", "authentication"].includes(route.kind)) return "settings";
   if (route.kind === "instance") return "instances";
   if (route.kind === "definition") return "definitions";
   if (route.kind === "sdk-binding") return "sdk-access";
@@ -20,7 +21,7 @@ export function navigationSection(route) {
   return route.kind;
 }
 
-export function navigationModel(route, user) {
+export function navigationModel(route, user, config) {
   const active = navigationSection(route);
   const item = (section, path, title, symbol, scoped = false) => ({
     url: scoped ? scopedURL(path, route.clusterId) : path,
@@ -34,23 +35,21 @@ export function navigationModel(route, user) {
       item("instances", "/instances", "Agents", "agents", true),
       item("definitions", "/definitions", "Agent templates", "catalog", true),
       item("groups", "/agent-groups", "AgentGroups", "agentGroups", true),
-    ],
-    connections: [
-      item("tool-gateways", "/tool-gateways", "Tool gateway", "gateway", true),
-      item("sdk-access", "/sdk-access", "SDK access", "code"),
+      ...(config?.toolGateway?.enabled
+        ? [
+            item(
+              "tool-gateways",
+              "/tool-gateways",
+              "Tool gateway",
+              "gateway",
+              true,
+            ),
+          ]
+        : []),
     ],
     platform: [
       item("clusters", "/clusters", "Clusters", "clusters"),
-      item(
-        "authentication",
-        "/authentication",
-        "Identity and sign-in",
-        "identity",
-      ),
-      ...(user.platformAdmin
-        ? [item("users", "/users", "User management", "users")]
-        : []),
-      item("settings", "/settings", "Platform information", "settings"),
+      item("settings", "/settings", "Settings", "settings"),
     ],
   };
 }

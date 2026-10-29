@@ -16,7 +16,7 @@ def observe(item,restart=False):
     if kind=='AgentDefinition':status['currentRevision']=hashlib.sha256(json.dumps(spec,sort_keys=True).encode()).hexdigest()
     if kind!='AgentInstance':return
     definition=definitions.get(spec['agentGroupRef']['name']+'/'+spec['definitionRef']['name'])
-    if definition and (restart or not status.get('definition')):status['definition']={'name':definition['metadata']['name'],'uid':definition['metadata']['uid'],'revision':spec.get('revision') or definition['status']['currentRevision']}
+    if definition and (not status.get('definition') or (restart and spec.get('revision'))):status['definition']={'name':definition['metadata']['name'],'uid':definition['metadata']['uid'],'revision':spec.get('revision') or definition['status']['currentRevision']}
     if spec.get('operatingMode')=='Suspended':
         status['conditions']=[{'type':'Ready','status':'False','observedGeneration':generation,'reason':'Suspended'},{'type':'Suspended','status':'True','observedGeneration':generation}]
         return
@@ -24,8 +24,8 @@ def observe(item,restart=False):
     workspace=spec.get('workspace') or (definition or {}).get('spec',{}).get('workspace')
     if workspace:
         claim=workspace.get('existingClaimRef',{}).get('name') or item['metadata']['name']+'-private-pvc'
-        status['volumeClaims']={'arally-workspace':claim}
-        if workspace.get('existingClaimRef'):status['workspace']={'claimName':claim,'uid':'pvc-retained-uid'}
+        status['volumeClaims']={'agentrally-workspace':claim}
+        if workspace.get('existingClaimRef') or workspace.get('persistence'):status['workspace']={'claimName':claim,'uid':'pvc-retained-uid'}
     status['conditions'] += [{'type':'Available','status':'True','observedGeneration':generation},{'type':'ConfigurationApplied','status':'True','observedGeneration':generation}]
 groups={'demo':resource('AgentGroup','demo',{})};groups['demo']['status']['namespace']='agentrally-demo'
 definitions={}

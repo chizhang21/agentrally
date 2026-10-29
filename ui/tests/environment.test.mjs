@@ -7,8 +7,8 @@ import {
   applyEnvironment,
 } from "../static/agent-form.js";
 
-test("configuration-owned environment names stay protected across Operator versions", () => {
-  for (const prefix of ["ARALLY", "AGENTRALLY"]) {
+test("configuration-owned environment names stay protected", () => {
+  for (const prefix of ["AGENTRALLY"]) {
     for (const name of [`${prefix}_MODEL_NAME`, `${prefix}_WORKSPACE_PATH`]) {
       assert.throws(
         () =>

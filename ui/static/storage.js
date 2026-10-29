@@ -1,8 +1,7 @@
 import { t } from "./i18n.js";
 import { card, code, details, escape, notice, table } from "./widgets.js";
 
-// The compatibility-pinned Operator emits the older key; newer releases renamed it.
-const workspaceKeys = ["agentrally-workspace", "arally-workspace"];
+const workspaceKeys = ["agentrally-workspace"];
 
 export const workspaceAccessModes = [
   ["ReadWriteOnce", "Single-node read/write (ReadWriteOnce)"],
@@ -36,15 +35,17 @@ export function instanceStorage(instance, definition) {
     : knownDefinition
       ? "definition"
       : "unknown";
-  const kind = workspace?.existingClaimRef
-    ? "existing"
-    : workspace?.volumeClaimTemplate
-      ? "private"
-      : !knownDefinition
-        ? "unknown"
-        : definition.spec.templateRef
-          ? "template"
-          : "none";
+  const kind = workspace?.persistence
+    ? "persistent"
+    : workspace?.existingClaimRef
+      ? "existing"
+      : workspace?.volumeClaimTemplate
+        ? "private"
+        : !knownDefinition
+          ? "unknown"
+          : definition.spec.templateRef
+            ? "template"
+            : "none";
   const reportedClaim =
     workspaceKeys.map((key) => status.volumeClaims?.[key]).find(Boolean) ||
     status.workspace?.claimName;
@@ -68,6 +69,7 @@ export function storageClassName(spec = {}) {
 
 const storageTypes = {
   private: "Automatic private PVC",
+  persistent: "Retained workspace (preview)",
   existing: "Existing PVC (retained)",
   none: "No persistent workspace configured",
   template: "Managed by SandboxTemplate",
@@ -77,8 +79,9 @@ const storageTypes = {
 function storageBody(view, { pvcs, preview = false, namespace, error } = {}) {
   const { workspace, kind, claimName } = view;
   const pvc = pvcs?.find((x) => x.name === claimName);
-  const claimSpec =
-    kind === "private" ? workspace.volumeClaimTemplate : pvc?.spec;
+  const claimSpec = ["private", "persistent"].includes(kind)
+    ? workspace.volumeClaimTemplate
+    : pvc?.spec;
   const rows = [
     [t("Storage type"), escape(t(storageTypes[kind]))],
     [
@@ -102,7 +105,7 @@ function storageBody(view, { pvcs, preview = false, namespace, error } = {}) {
         escape(t(workspace.readOnly ? "Read only" : "Read and write")),
       ],
     );
-    if (kind === "private" || pvc) {
+    if (["private", "persistent"].includes(kind) || pvc) {
       rows.push(
         [
           t("Requested capacity"),
@@ -126,7 +129,7 @@ function storageBody(view, { pvcs, preview = false, namespace, error } = {}) {
     }
   }
   const allocation = [];
-  if (claimName || kind === "private" || kind === "existing") {
+  if (claimName || ["private", "persistent", "existing"].includes(kind)) {
     allocation.push([
       t("Workspace PVC"),
       claimName
@@ -141,7 +144,7 @@ function storageBody(view, { pvcs, preview = false, namespace, error } = {}) {
           pvc?.deleting ? t("Deleting") : t(pvc?.status?.phase || "Unknown"),
         ),
       ]);
-      if (pvc?.spec && kind === "private")
+      if (pvc?.spec && ["private", "persistent"].includes(kind))
         allocation.push([
           t("PVC StorageClass"),
           code(storageClassName(pvc.spec)),
@@ -170,9 +173,21 @@ function storageBody(view, { pvcs, preview = false, namespace, error } = {}) {
       ]);
     }
   }
-  let body = allocation.length
-    ? `<div class="storage-summary"><div><h3>${escape(t("Mount configuration"))}</h3>${details(rows)}</div><div><h3>${escape(t("PVC allocation"))}</h3>${details(allocation)}</div></div>`
-    : details(rows);
+  const essential = rows.filter(([label]) =>
+    [
+      t("Storage type"),
+      t("Container mount path"),
+      t("Mount access"),
+      t("Requested capacity"),
+    ].includes(label),
+  );
+  let body = details(essential);
+  const technical = [
+    ...rows.filter((row) => !essential.includes(row)),
+    ...allocation,
+  ];
+  if (!preview && technical.length)
+    body += `<details id="storage-allocation" class="detail-options"><summary>${escape(t("Storage allocation details"))}</summary>${details(technical)}</details>`;
   if (error)
     body += notice(
       t("Unable to read PVC details: {message}", { message: error }),
@@ -215,7 +230,7 @@ function storageBody(view, { pvcs, preview = false, namespace, error } = {}) {
         t("Restart (replace execution)"),
         escape(
           t(
-            kind === "existing"
+            ["existing", "persistent"].includes(kind)
               ? "Reuses the existing PVC and its data."
               : "Creates a new private PVC. Data in the previous execution's PVC is not carried over.",
           ),
@@ -225,13 +240,23 @@ function storageBody(view, { pvcs, preview = false, namespace, error } = {}) {
         t("Execution cleanup / Agent deletion"),
         escape(
           t(
-            kind === "existing"
-              ? "Existing PVC is retained and remains externally managed."
-              : "Private PVC is deleted with its execution. Expiry cleanup follows the lifecycle policy.",
+            kind === "persistent"
+              ? "Workspace and data are retained. Recovery and automatic cleanup are unavailable."
+              : kind === "existing"
+                ? "Existing PVC is retained and remains externally managed."
+                : "Private PVC is deleted with its execution. Expiry cleanup follows the lifecycle policy.",
           ),
         ),
       ],
     ])}</div>`;
+    if (kind === "persistent")
+      body += notice(
+        t(
+          "Persistence is immutable. The initial template revision stays pinned. Requested retention: {seconds}s; no cleanup countdown is active.",
+          { seconds: workspace.persistence.retentionSeconds },
+        ),
+        "warn",
+      );
   }
   if (view.volumes?.length)
     body += `<div class="storage-volumes"><h3>${escape(t("Other template volumes"))}</h3>${table(

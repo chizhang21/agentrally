@@ -120,7 +120,7 @@ export default {
     "Not currently advertised by the source",
   "Select allowed tools": "Select allowed tools",
   "Connection succeeded. Select tools to expose to this AgentGroup.":
-    "Connection succeeded. Select tools to expose to this AgentGroup.",
+    "Connection succeeded. Select tools to expose to this Agent Group.",
   "No tools advertised by the source.": "No tools advertised by the source.",
   "Calling principal": "Calling principal",
   "Current account": "Current account",
@@ -140,7 +140,7 @@ export default {
   "Accepted revision {revision}": "Accepted revision {revision}",
   "Selected revision {revision}": "Selected revision {revision}",
   "Edit reusable configuration in AgentDefinition. Restart replaces execution; external PVCs are retained and private workspaces may be replaced.":
-    "Edit reusable configuration in AgentDefinition. Restart replaces execution; external PVCs are retained and private workspaces may be replaced.",
+    "Edit reusable configuration in Agent template. Restart replaces execution; external PVCs are retained and private workspaces may be replaced.",
   "External PVCs are retained across execution changes; private workspaces belong to the execution.":
     "External PVCs are retained across execution changes; private workspaces belong to the execution.",
   "Definition updates publish a new revision. Existing instances keep their accepted revision until explicit replacement.":
@@ -151,7 +151,7 @@ export default {
     "Revision must be a published 64-character hash",
   "Select a workspace source": "Select a workspace source",
   "Select an existing PVC": "Select an existing PVC",
-  "Select an AgentDefinition": "Select an AgentDefinition",
+  "Select an AgentDefinition": "Select an Agent template",
   "Existing PVC (retained)": "Existing PVC (retained)",
   "Private workspace": "Private workspace",
   "Use definition default": "Use definition default",
@@ -170,11 +170,11 @@ export default {
   "Published revision": "Published revision",
   "Instance settings": "Instance settings",
   "Definition settings": "Definition settings",
-  "Delete AgentDefinition": "Delete AgentDefinition",
-  "Edit AgentDefinition": "Edit AgentDefinition",
-  "Create AgentDefinition": "Create AgentDefinition",
-  AgentDefinitions: "AgentDefinitions",
-  AgentDefinition: "AgentDefinition",
+  "Delete AgentDefinition": "Delete Agent template",
+  "Edit AgentDefinition": "Edit Agent template",
+  "Create AgentDefinition": "Create Agent template",
+  AgentDefinitions: "Agent templates",
+  AgentDefinition: "Agent template",
   "Add argument": "Add argument",
   "Add command": "Add command",
   "Add port": "Add port",
@@ -240,7 +240,7 @@ export default {
   "Shared HTTP access": "Shared HTTP access",
   "Startup command": "Startup command",
   "Storage quota": "Storage quota",
-  "The AgentGroup cannot be changed": "The AgentGroup cannot be changed",
+  "The AgentGroup cannot be changed": "The Agent Group cannot be changed",
   "The mount path must start with /": "The mount path must start with /",
   "The template source cannot be changed while editing":
     "The template source cannot be changed while editing",
@@ -284,17 +284,17 @@ export default {
   Cluster: "Cluster",
   "Pod security": "Pod security",
   "AgentGroups you can access across configured clusters.":
-    "AgentGroups you can access across configured clusters.",
+    "Agent Groups you can access across configured clusters.",
   "Unable to load {scope}: {message}": "Unable to load {scope}: {message}",
   "Agent inventory is unavailable. Check the AgentGroup messages above.":
-    "Agent inventory is unavailable. Check the AgentGroup messages above.",
-  "AgentGroup: {name}": "AgentGroup: {name}",
+    "Agent inventory is unavailable. Check the Agent Group messages above.",
+  "AgentGroup: {name}": "Agent Group: {name}",
   "Try a different Agent name, AgentGroup, image or template.":
-    "Try a different Agent name, AgentGroup, image or template.",
+    "Try a different Agent name, Agent Group, image or template.",
   "Search Agents or groups": "Search Agents or groups",
   "Close navigation": "Close navigation",
   "Image / template": "Image / template",
-  "No matching AgentInstances": "No matching AgentInstances",
+  "No matching AgentInstances": "No matching Agents",
   "Try a different instance name, image or template.":
     "Try a different instance name, image or template.",
   "Clear search": "Clear search",
@@ -419,11 +419,11 @@ export default {
   Preferences: "Preferences",
   "Account menu": "Account menu",
   "All clusters": "All clusters",
-  AgentInstances: "AgentInstances",
-  "Create AgentInstance": "Create AgentInstance",
+  AgentInstances: "Agents",
+  "Create AgentInstance": "Create Agent",
   "Configured clusters": "Configured clusters",
   "Select a cluster to manage its AgentGroups and AgentInstances.":
-    "Select a cluster to manage its AgentGroups and AgentInstances.",
+    "Select a cluster to manage its Agent Groups and Agents.",
   "Ask an administrator to configure cluster connections.":
     "Ask an administrator to configure cluster connections.",
   Message: "Message",
@@ -454,23 +454,23 @@ export default {
   "Namespace: {namespace}": "Namespace: {namespace}",
   "Persistent volume claims": "Persistent volume claims",
   "These resources are managed through Kubernetes or GitOps. Select existing references when creating an AgentInstance.":
-    "These resources are managed through Kubernetes or GitOps. Select existing references when creating an AgentInstance.",
+    "These resources are managed through Kubernetes or GitOps. Select existing references when creating an Agent.",
   "Group conditions": "Group conditions",
   "Native group spec": "Native group spec",
   "Edit group policy": "Edit group policy",
   "Kubernetes accepts configuration; the Operator reports configuration and execution status.":
     "Kubernetes accepts configuration; the Operator reports configuration and execution status.",
-  "Edit AgentInstance": "Edit AgentInstance",
+  "Edit AgentInstance": "Edit Agent",
   Suspend: "Suspend",
   Resume: "Resume",
-  "Delete AgentInstance": "Delete AgentInstance",
-  AgentInstance: "AgentInstance",
+  "Delete AgentInstance": "Delete Agent",
+  AgentInstance: "Agent",
   "Workspace PVC": "Workspace PVC",
   "Resource version": "Resource version",
   "Use Restart to replace the execution after configuration changes. ConfigurationApplied reports whether the current Pod has applied the requested configuration.":
     "Use Restart to replace the execution after configuration changes. ConfigurationApplied reports whether the current Pod has applied the requested configuration.",
   Restart: "Restart",
-  "Restart AgentInstance": "Restart AgentInstance",
+  "Restart AgentInstance": "Restart Agent",
   "Restart replaces the current execution and applies its latest configuration.":
     "Restart replaces the current execution and applies its latest configuration.",
   "Interaction URL": "Interaction URL",
@@ -483,10 +483,10 @@ export default {
   "Manage sidecars, environment variables and Pod settings in the referenced SandboxTemplate.":
     "Manage sidecars, environment variables and Pod settings in the referenced SandboxTemplate.",
   Conditions: "Conditions",
-  "Native AgentInstance spec": "Native AgentInstance spec",
+  "Native AgentInstance spec": "Native Agent spec",
   "Select a cluster from the navigation.":
     "Select a cluster from the navigation.",
-  "Maximum AgentInstances": "Maximum AgentInstances",
+  "Maximum AgentInstances": "Maximum Agents",
   "Default container runtime": "Default container runtime",
   "No workspace mount": "No workspace mount",
   "Read only": "Read only",
@@ -501,9 +501,9 @@ export default {
   "Member permissions": "Member permissions",
   "Remove {name}?": "Remove {name}?",
   "AgentRally manages native AgentGroups and AgentInstances across configured Kubernetes clusters. Platform accounts and group permissions are managed by the backend.":
-    "AgentRally manages native AgentGroups and AgentInstances across configured Kubernetes clusters. Platform accounts and group permissions are managed by the backend.",
+    "AgentRally manages native Agent Groups and Agents across configured Kubernetes clusters. Platform accounts and group permissions are managed by the backend.",
   "Namespace is not owned by this AgentGroup":
-    "Namespace is not owned by this AgentGroup",
+    "Namespace is not owned by this Agent Group",
   "Cluster API or ClusterCapabilities is unavailable":
     "Cluster API or ClusterCapabilities is unavailable",
   Refresh: "Refresh",
@@ -536,9 +536,8 @@ export default {
     "Select a Secret and key for each Secret environment variable",
   "Model provider and workspace environment variables are managed by their configuration":
     "Model provider and workspace environment variables are managed by their configuration",
-  "Search AgentInstances": "Search AgentInstances",
-  "Search AgentInstance names or images":
-    "Search AgentInstance names or images",
+  "Search AgentInstances": "Search Agents",
+  "Search AgentInstance names or images": "Search Agent names or images",
   "Create Secret": "Create Secret",
   "Secret value": "Secret value",
   "After saving, the Secret value cannot be viewed in the console.":
@@ -606,27 +605,27 @@ export default {
   "Ask a platform administrator to configure single sign-on.":
     "Ask a platform administrator to configure single sign-on.",
   "Connect HTTP MCP services in an AgentGroup, select allowed tools and issue scoped calling keys.":
-    "Connect HTTP MCP services in an AgentGroup, select allowed tools and issue scoped calling keys.",
+    "Connect HTTP MCP services in an Agent Group, select allowed tools and issue scoped calling keys.",
   "Installation enables the gateway component. Each AgentGroup controls its own sources, tools and calling keys.":
-    "Installation enables the gateway component. Each AgentGroup controls its own sources, tools and calling keys.",
-  "AgentGroup tool access": "AgentGroup tool access",
+    "Installation enables the gateway component. Each Agent Group controls its own sources, tools and calling keys.",
+  "AgentGroup tool access": "Agent Group tool access",
   "Configure tool access": "Configure tool access",
   "AgentRally connects clusters, translates requests and provides access control. Operator manages execution and workspaces.":
     "AgentRally connects clusters, translates requests and provides access control. Operator manages execution and workspaces.",
   "Native Agent management": "Native Agent management",
   "Manage AgentGroups, Agent templates, Agents and workspaces.":
-    "Manage AgentGroups, Agent templates, Agents and workspaces.",
+    "Manage Agent Groups, Agent templates, Agents and workspaces.",
   "Connect MCP tools.": "Connect MCP tools.",
   "E2B-compatible SDK bindings and calling keys.":
     "E2B-compatible SDK bindings and calling keys.",
   "Identity provider and local account sign-in.":
     "Identity provider and local account sign-in.",
   "Visible Agents across your selected clusters and AgentGroups.":
-    "Visible Agents across your selected clusters and AgentGroups.",
+    "Visible Agents across your selected clusters and Agent Groups.",
   "Reusable AgentDefinitions. Open an AgentGroup to create a template.":
-    "Reusable AgentDefinitions. Open an AgentGroup to create a template.",
+    "Reusable Agent templates. Open an Agent Group to create a template.",
   "Manage MCP tool access within each AgentGroup.":
-    "Manage MCP tool access within each AgentGroup.",
+    "Manage MCP tool access within each Agent Group.",
   "Unable to load installation status: {message}":
     "Unable to load installation status: {message}",
   "Maximum sandboxes": "Maximum sandboxes",
@@ -641,7 +640,7 @@ export default {
   "A platform administrator assigns SDK access to a non-administrator Group member. Contact your administrator for a calling key.":
     "A platform administrator assigns SDK access to a non-administrator Group member. Contact your administrator for a calling key.",
   "SDK bindings require a dedicated AgentGroup and an existing non-administrator member account.":
-    "SDK bindings require a dedicated AgentGroup and an existing non-administrator member account.",
+    "SDK bindings require a dedicated Agent Group and an existing non-administrator member account.",
   "SDK bindings": "SDK bindings",
   "Create SDK binding": "Create SDK binding",
   "Manage access": "Manage access",
@@ -674,7 +673,7 @@ export default {
   "Edit SDK binding": "Edit SDK binding",
   "The selected account must already be a member of this dedicated Group. New bindings start disabled.":
     "The selected account must already be a member of this dedicated Group. New bindings start disabled.",
-  "Select an AgentGroup.": "Select an AgentGroup.",
+  "Select an AgentGroup.": "Select an Agent Group.",
   "Draining stops new sandbox creation while existing sandboxes can continue.":
     "Draining stops new sandbox creation while existing sandboxes can continue.",
   "The binding state controls subsequent SDK requests. Existing sandbox lifecycle remains managed by the backend.":
@@ -682,4 +681,104 @@ export default {
   "Retirement revokes calling keys and requires all sandboxes to finish first.":
     "Retirement revokes calling keys and requires all sandboxes to finish first.",
   "SDK API URL": "SDK API URL",
+  Administration: "Administration",
+  Settings: "Settings",
+  Installation: "Installation",
+  "More actions": "More actions",
+  "Technical details": "Technical details",
+  "Confirmed suspension": "Confirmed suspension",
+  "Storage allocation details": "Storage allocation details",
+  "Retained workspace (preview)": "Retained workspace (preview)",
+  "Workspace and data are retained. Recovery and automatic cleanup are unavailable.":
+    "Workspace and data are retained. Recovery and automatic cleanup are unavailable.",
+  "Persistence is immutable. The initial template revision stays pinned. Requested retention: {seconds}s; no cleanup countdown is active.":
+    "Persistence is immutable. The initial template revision stays pinned. Requested retention: {seconds}s; no cleanup countdown is active.",
+  "Persistence is chosen at creation and cannot change. Recovery and automatic cleanup are unavailable; retention does not start a countdown.":
+    "Persistence is chosen at creation and cannot change. Recovery and automatic cleanup are unavailable; retention does not start a countdown.",
+  "Requested retention (seconds)": "Requested retention (seconds)",
+  "Persistent workspace settings and the accepted template are immutable":
+    "Persistent workspace settings and the accepted template are immutable",
+  "Persistence must be selected when creating the Agent":
+    "Persistence must be selected when creating the Agent",
+  "Persistent workspaces pin the initial template revision; upgrades are unavailable":
+    "Persistent workspaces pin the initial template revision; upgrades are unavailable",
+  "Enter a non-negative whole number within the allowed range":
+    "Enter a non-negative whole number within the allowed range",
+  "Allow retained workspaces (preview)": "Allow retained workspaces (preview)",
+  "This choice is permanent. Retained workspaces protect data after deletion; recovery and automatic cleanup are not available.":
+    "This choice is permanent. Retained workspaces protect data after deletion; recovery and automatic cleanup are not available.",
+  "Retained workspaces": "Retained workspaces",
+  "Enabled at creation": "Enabled at creation",
+  Prewarming: "Prewarming",
+  "Requested warm Agents": "Requested warm Agents",
+  "Allocated warm capacity": "Allocated warm capacity",
+  "Ready warm Agents": "Ready warm Agents",
+  "Prepared capacity is separate from template readiness. Warm Agents consume resources before assignment.":
+    "Prepared capacity is separate from template readiness. Warm Agents consume resources before assignment.",
+  "Warm capacity per pool": "Warm capacity per pool",
+  "Total warm capacity limit": "Total warm capacity limit",
+  "Warm capacity consumes cluster resources. Zero disables preparation; leave the total limit blank for no shared cap.":
+    "Warm capacity consumes cluster resources. Zero disables preparation; leave the total limit blank for no shared cap.",
+  "Warm Agents consume resources and may use credentials before assignment. Use only stateless applications with a readiness check and no PVC workspace. Group limits cap the requested capacity.":
+    "Warm Agents consume resources and may use credentials before assignment. Use only stateless applications with a readiness check and no PVC workspace. Group limits cap the requested capacity.",
+  "Prewarming requires a readiness check and no PVC workspace":
+    "Prewarming requires a readiness check and no PVC workspace",
+  "Runtime options": "Runtime options",
+  "Readiness check": "Readiness check",
+  "Readiness port": "Readiness port",
+  "Readiness path": "Readiness path",
+  "Keep existing check": "Keep existing check",
+  None: "None",
+  "Select a readiness check": "Select a readiness check",
+  "Enter a port number or named port": "Enter a port number or named port",
+  "Readiness path must start with /": "Readiness path must start with /",
+  "An Agent pins its template revision on first allocation. Restart keeps that revision. Use Upgrade to select a newer revision.":
+    "An Agent pins its template revision on first allocation. Restart keeps that revision. Use Upgrade to select a newer revision.",
+  "Template updates publish a new revision. Existing Agents keep their accepted revision until an explicit upgrade.":
+    "Template updates publish a new revision. Existing Agents keep their accepted revision until an explicit upgrade.",
+  "Upgrade template": "Upgrade template",
+  Upgrade: "Upgrade",
+  "New revision": "New revision",
+  "Upgrade replaces execution with the selected template revision. Check workspace behavior before continuing.":
+    "Upgrade replaces execution with the selected template revision. Check workspace behavior before continuing.",
+  "Restart replaces execution and keeps the accepted template revision.":
+    "Restart replaces execution and keeps the accepted template revision.",
+  "A newer template revision is available. Use Upgrade template to apply it.":
+    "A newer template revision is available. Use Upgrade template to apply it.",
+  "Invocation protocol": "Invocation protocol",
+  Application: "Application",
+  "Open application": "Open application",
+  "Waiting for Operator to observe the current configuration.":
+    "Waiting for Operator to observe the current configuration.",
+  "Last status change": "Last status change",
+  "Connection interrupted. Showing the last observation; changes are disabled until refresh succeeds.":
+    "Connection interrupted. Showing the last observation; changes are disabled until refresh succeeds.",
+  "Choose an Agent Group": "Choose an Agent Group",
+  "Choose a cluster": "Choose a cluster",
+  Continue: "Continue",
+  "Create a ready Agent Group before adding templates or Agents.":
+    "Create a ready Agent Group before adding templates or Agents.",
+  "All statuses": "All statuses",
+  "All groups": "All groups",
+  "Search by Agent, Agent Group or template name.":
+    "Search by Agent, Agent Group or template name.",
+  "No Agents yet": "No Agents yet",
+  "Create an Agent from a template in an Agent Group.":
+    "Create an Agent from a template in an Agent Group.",
+  "No templates yet": "No templates yet",
+  "Create a template, then launch Agents from it.":
+    "Create a template, then launch Agents from it.",
+  "Reusable application settings for your Agents.":
+    "Reusable application settings for your Agents.",
+  "Shared templates, access and resource limits for your Agents.":
+    "Shared templates, access and resource limits for your Agents.",
+  "Current health and resources that need attention.":
+    "Current health and resources that need attention.",
+  "Needs attention": "Needs attention",
+  Resource: "Resource",
+  "Partial inventory. Counts include only resources that could be read.":
+    "Partial inventory. Counts include only resources that could be read.",
+  "No issues in the current observations.":
+    "No issues in the current observations.",
+  "Administrator access required.": "Administrator access required.",
 };

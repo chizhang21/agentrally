@@ -17,7 +17,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{"agentgroups", "agentdefinitions", "agentinstances", "clustercapabilities"} {
+	for _, name := range []string{"agentgroups", "agentdefinitions", "agentinstances", "agentworkspaces", "clustercapabilities"} {
 		data, err := json.MarshalIndent(schemas[name], "", "  ")
 		if err != nil {
 			return err

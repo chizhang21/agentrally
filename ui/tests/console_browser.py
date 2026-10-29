@@ -149,16 +149,16 @@ def main():
             page.locator('#nav-toggle').click()
             page.wait_for_function('() => document.getElementById("sidebar").getBoundingClientRect().width === 64')
             assert page.locator('#nav-toggle').get_attribute('aria-expanded') == 'false'
-            assert page.locator('#platform-nav .icon-svg').count() == 4
+            assert page.locator('#platform-nav .icon-svg').count() == 5
             page.locator('#nav-toggle').click()
             page.wait_for_function('() => document.getElementById("sidebar").getBoundingClientRect().width === 224')
             assert page.locator('#nav-toggle').get_attribute('aria-expanded') == 'true'
             page.locator('#platform-nav a[href="/overview"]').click()
             page.get_by_role('heading', name='Overview', exact=True).wait_for()
-            assert page.locator('.overview-metrics .metric strong').all_text_contents() == ['2', '1', '1']
+            assert page.locator('.overview-metrics .metric strong').all_text_contents() == ['≥2', '≥2', '≥2', '—']
             assert page.locator('#platform-nav a[href="/overview"]').get_attribute('aria-current') == 'page'
             page.locator('#admin-nav a[href="/settings"]').click()
-            page.get_by_role('heading', name='Platform information', exact=True).first.wait_for()
+            page.get_by_role('heading', name='Settings', exact=True).first.wait_for()
             assert page.locator('#admin-nav a[href="/settings"]').get_attribute('aria-current') == 'page'
             assert page.locator('#platform-nav [aria-current]').count() == 0
             page.locator('#platform-nav a[href="/agent-groups"]').click()
@@ -232,6 +232,7 @@ def main():
             page.locator('[data-env-field=source][data-index="0"]').select_option('secret')
             page.locator('[data-env-field=secretName][data-index="0"]').select_option('app-credentials')
             page.locator('[data-env-field=secretKey][data-index="0"]').select_option('token')
+            page.locator('details').filter(has=page.locator('[name=runtimeClassName]')).locator('summary').first.click()
             page.locator('[name=runtimeClassName]').select_option('kata')
             page.locator('details').filter(has=page.locator('[name=requestCPU]')).locator('summary').first.click()
             page.locator('[name=requestCPU]').fill('250m')
@@ -279,11 +280,12 @@ def main():
             instance = fixture.instances['demo/native-agent']
             assert instance['spec']['definitionRef'] == {'name':'native-definition'}
             assert 'container' not in instance['spec'] and 'workspace' not in instance['spec']
+            page.locator('#storage-allocation > summary').click()
             page.locator('#content').get_by_text('native-agent-private-pvc',exact=True).wait_for()
             assert '/data/projects' in page.locator('.storage-card').inner_text()
             assert 'Use definition default' in page.locator('.storage-card').inner_text()
             accepted_revision = instance['status']['definition']['revision']
-            # Definition edits publish a new revision; the instance remains pinned until restart.
+            # Definition edits publish a new revision; the instance remains pinned until an explicit upgrade.
             page.goto(base+'/clusters/east/agent-groups/demo/definitions/native-definition')
             page.locator('[data-action=edit-definition]').click()
             page.locator('[name=image]').fill('example/native:v2')
@@ -293,9 +295,15 @@ def main():
             page.goto(base+'/clusters/east/agent-groups/demo/instances/native-agent')
             assert 'Configuration unavailable' in page.locator('.storage-card').inner_text()
             assert page.locator('.storage-card').get_by_text('/data/projects', exact=True).count() == 0, 'Never use latest Definition values for an older accepted revision'
+            page.locator('#more-actions > summary').click()
             page.locator('[data-action=restart]').wait_for()
             assert fixture.instances['demo/native-agent']['status']['definition']['revision'] == accepted_revision
             page.locator('[data-action=restart]').click()
+            page.locator('#submit').click()
+            page.locator('dialog').wait_for(state='hidden')
+            assert fixture.instances['demo/native-agent']['status']['definition']['revision'] == accepted_revision
+            page.locator('#more-actions').evaluate('(node) => { node.open = true }')
+            page.locator('[data-action=upgrade]').click()
             page.locator('#submit').click()
             page.locator('dialog').wait_for(state='hidden')
             assert fixture.instances['demo/native-agent']['status']['definition']['revision'] == fixture.definitions['demo/native-definition']['status']['currentRevision']
@@ -336,6 +344,7 @@ def main():
             assert 'Not started' in page.locator('#content').inner_text()
             assert not fixture.instances['demo/not-started']['status'].get('sandboxName')
             assert page.locator('[data-action=restart]').count() == 0
+            page.locator('#storage-allocation > summary').click()
             assert 'No allocation reported' in page.locator('.storage-card').inner_text()
             page.locator('[data-action=resume]').click()
             page.locator('[data-action=suspend]').wait_for()
@@ -345,6 +354,7 @@ def main():
             assert '/home/agent/data' in page.locator('.storage-card').inner_text()
             fixture.instances['demo/not-started']['status']['volumeClaims'] = {'agentrally-workspace': 'retained'}
             page.reload()
+            page.locator('#storage-allocation > summary').click()
             page.locator('.storage-card').get_by_text('retained', exact=True).wait_for()
             failures['storage'] = True
             page.reload()
@@ -353,6 +363,7 @@ def main():
             assert page.locator('[data-action=edit-instance]').count() == 1
             failures['storage'] = False
             page.reload()
+            page.locator('#storage-allocation > summary').click()
             page.locator('.storage-card').get_by_text('Bound', exact=True).wait_for()
             page.locator('[data-action=edit-instance]').click()
             assert page.locator('[name=existingClaimName]').input_value() == 'retained'
@@ -411,7 +422,7 @@ def main():
             page.get_by_role('heading',name='能力发现事件',exact=True).wait_for()
             page.locator('#account-trigger').click()
             page.goto(base+'/clusters/east/agent-groups/demo/instances/native-agent')
-            page.get_by_role('button',name='编辑 AgentInstance',exact=True).wait_for()
+            page.get_by_role('button',name='编辑 Agent',exact=True).wait_for()
             for width in (390,768,1440):
                 page.set_viewport_size({'width':width,'height':1000})
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

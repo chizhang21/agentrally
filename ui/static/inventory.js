@@ -11,7 +11,7 @@ export async function loadGroups(api, clusters, signal) {
           issues: [],
         };
       } catch (error) {
-        if (signal?.aborted) throw error;
+        if (signal?.aborted || error.status === 401) throw error;
         return {
           items: [],
           issues: [{ clusterId: id, message: error.message }],
@@ -46,7 +46,7 @@ export async function loadInstances(
           issues: [],
         };
       } catch (error) {
-        if (signal?.aborted) throw error;
+        if (signal?.aborted || error.status === 401) throw error;
         return {
           items: [],
           issues: [{ clusterId, groupName, message: error.message }],

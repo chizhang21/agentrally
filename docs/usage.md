@@ -5,13 +5,14 @@ an independent logical agent created from a definition; its execution can be
 paused, resumed or replaced without changing the Instance identity. Applications
 own conversations and business protocols. AgentRally imposes no mandatory chat API.
 
-Choose a configured cluster and AgentGroup. The Group supplies its owned namespace,
-quota and policies. The backend uses `status.namespace`, verifies namespace/Group
-UID ownership and checks platform membership for both resource kinds.
+Choose a configured cluster and AgentGroup. The Group supplies its namespace,
+quota and policies. The backend uses `status.namespace`, verifies the Group owner
+reference or the persistent Group's pinned `status.namespaceUID`, and checks membership.
 
 ## Define, then instantiate
 
-In **AgentGroup → AgentDefinitions**, create a definition with a built-in
+Use **Agent templates → Create Agent template**, select a cluster and Group, and
+create a definition with a built-in
 `generic`, `assistant` or `coding` template and `container.image`. Structured fields
 cover command/arguments, resources, RuntimeClass, ports, environment variables,
 Secret references, model provider and a private Workspace default. Advanced Pod
@@ -21,9 +22,9 @@ settings and sidecars belong in a referenced native SandboxTemplate using
 Definitions publish immutable `status.currentRevision` values. Editing a definition
 publishes another revision without silently reconfiguring existing Instances.
 
-In **AgentGroup → AgentInstances**, select a definition and create an instance.
+Use **Agents → Create Agent**, or create an Agent from its template detail page.
 Optionally select a published revision hash; otherwise the Operator selects the
-latest published revision on initial allocation and explicit execution replacement.
+latest published revision on initial allocation and preserves it across restarts.
 `status.definition` records the accepted Definition name, UID and revision.
 
 Create normally starts the instance. **Create without starting** saves it with
@@ -34,10 +35,12 @@ configuration editor. Editing an existing Instance preserves its running intent.
 Status distinguishes not started, starting, running, suspending, suspended,
 resuming, not ready and expired. A requested change is not controller completion.
 
-Use **Restart** to replace execution and apply the selected published configuration.
-If `spec.revision` is set, replacement uses that revision; leave it empty to select
-the latest on allocation. Editing the image/environment happens in the Definition,
-not the Instance. Restarts may interrupt application work and replace private PVCs.
+Use **More actions → Restart** to replace execution while keeping its accepted
+template revision. **Upgrade template** appears when a newer published revision
+is available; it explicitly submits that revision and a new restart token together.
+Persistent workspaces pin their initial revision and cannot currently be upgraded.
+Editing the image/environment happens in the template. Replacing execution can
+interrupt application work and replace execution-private PVCs.
 
 The forms preserve native settings they do not expose: probes, envFrom, security,
 resource extensions, PVC snapshot sources, lifecycle, provisioning, interaction
@@ -46,13 +49,20 @@ defaults and existing native fields. Saving configuration never resets operating
 
 ## Workspace sources and retention
 
-Definitions can provide a default private Workspace. Instances offer three choices:
+Definitions can provide a default private Workspace. Instances offer these choices:
 
 | Choice | Native spec | Lifetime |
 | --- | --- | --- |
 | Use definition default | Instance omits workspace | Uses the accepted definition revision's default |
 | Private workspace | `workspace.volumeClaimTemplate` | Core creates a PVC per Sandbox, including warm execution |
 | Existing PVC (retained) | `workspace.existingClaimRef.name` | External same-namespace PVC; Operator pins UID and never adopts/deletes it |
+| Retained workspace (preview) | `workspace.persistence` and `volumeClaimTemplate` | Operator creates a protected workspace record and PVC, retained independently of execution |
+
+Retained workspaces require **Allow retained workspaces** when creating the Group
+(`spec.persistentWorkspaces`). Select persistence when creating the Agent; its
+workspace settings then become immutable. Recovery and automatic cleanup are
+unavailable. `retentionSeconds`, including zero, does not start a cleanup countdown.
+Deletion can leave retained workspace records that block Group/template removal.
 
 Private storage fields include positive Kubernetes capacity (for example `10Gi`),
 StorageClass, access mode, mount path and read-only access. The allocated PVC comes from the Operator
@@ -71,11 +81,21 @@ A bound external reference is not a volume migration operation.
 An external PVC must exist in the Group namespace and must not be owned by an
 execution. PVC creation and storage administration stay in Kubernetes/GitOps;
 the backend only lists PVC metadata. Secret creation is available as a write-only
-Group operation. Select Secret name/key for credentials; the console never reveals
+Group operation, also available inline from a template's environment-variable
+editor without losing the draft. Select Secret name/key for credentials; the console never reveals
 stored Secret values. Built-in environment settings use `container.env` and
 `container.envFrom`. `modelProvider` injects the endpoint, model name and API-key reference.
 Injected names follow the installed Operator contract; see
 [compatibility names](architecture.md#compatibility-names).
+
+## Prewarming
+
+Under the template's **Prewarming** section, request warm capacity for stateless
+applications with a readiness check and no PVC workspace. HTTP and TCP readiness
+checks have structured editors; other existing checks remain preserved.
+**Edit group policy → Prewarming** sets the per-pool cap and optional total budget.
+Warm Agents consume resources and may use credentials before assignment. The detail
+page separates requested, allocated and ready capacity; stale observations remain unknown.
 
 ## Observations and lifecycle
 
@@ -104,6 +124,17 @@ Overview, AgentGroups, AgentDefinitions, AgentInstances, Capabilities and Events
 The Overview shows summary counts and state distribution; resource lists belong
 in their tabs. Partial inventory is explicit. Instance rows link to their Group
 and Definition, keeping same-named resources in different Groups distinct.
+The global Overview highlights current problems rather than duplicating the cluster
+list. Agent lists provide status and Group filters that compose with name search.
+Technical details and secondary actions are expandable. Background refresh preserves
+expanded sections; temporary outages retain a clearly marked snapshot and disable
+changes. Authorization failures clear protected content.
+
+**Settings** groups installation information, identity and administrator-only user
+management. Tool gateway navigation appears when enabled; disabled SDK access has
+no sidebar entry. Invocation and Run history are not available in this installation;
+they require the Connector invocation transport and Orchestrator Run APIs described
+in the [backlog](backlogs.md). No enabled invocation controls are shown prematurely.
 
 Capabilities shows structured RuntimeClass and StorageClass observations. Events
 shows latest discovery condition transitions with time/source/reason/message;
@@ -112,7 +143,7 @@ this is a current snapshot, not a complete Kubernetes Event history.
 ## Accounts and access
 
 Administrators configure cluster connections and identity providers during
-installation. In **Platform → Identity and login**, inspect password, registration
+installation. In **Settings → Identity and sign-in**, inspect password, registration
 and OIDC status. The SSO button appears only when an OIDC provider is configured
 and initializes successfully. Local bootstrap administrators remain available.
 External issuer/subject identities become ordinary accounts; matching email names
@@ -127,7 +158,7 @@ admission. Account settings contain password and language preferences.
 
 ## Tools and calling keys
 
-Open **Connections → Tool gateway**, select a Group and configure remote
+Open **Tool gateway**, select a Group and configure remote
 Streamable HTTP MCP sources. Owners manage sources and keys; Members can read
 configuration. Only installation-approved HTTP(S) origins are accepted.
 

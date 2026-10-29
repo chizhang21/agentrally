@@ -120,31 +120,8 @@
         "lifecycle": {
           "description": "AgentInstanceLifecycle controls execution cleanup, including Sandbox-owned PVCs.",
           "properties": {
-            "activityLeaseRef": {
-              "description": "ActivityLeaseRef supplies the optional activity signal, fenced to this\nInstance UID and its current Sandbox UID.",
-              "properties": {
-                "name": {
-                  "description": "Name identifies a caller-managed activity Lease in the instance namespace.",
-                  "maxLength": 253,
-                  "minLength": 1,
-                  "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "name"
-              ],
-              "type": "object"
-            },
-            "idleTimeoutSeconds": {
-              "description": "IdleTimeoutSeconds suspends execution after trusted idle activity.\nMissing, stale or invalid signals do not cause automatic suspension.",
-              "format": "int32",
-              "maximum": 2147483647,
-              "minimum": 1,
-              "type": "integer"
-            },
             "maxLifetimeSeconds": {
-              "description": "MaxLifetimeSeconds bounds wall-clock execution lifetime from validated\nallocation, including suspension. Activity and Pod recreation do not reset it.",
+              "description": "MaxLifetimeSeconds bounds wall-clock execution lifetime from validated\nallocation, including suspension. Pod recreation does not reset it.",
               "format": "int32",
               "maximum": 2147483647,
               "minimum": 1,
@@ -176,13 +153,7 @@
               "type": "integer"
             }
           },
-          "type": "object",
-          "x-kubernetes-validations": [
-            {
-              "message": "idleTimeoutSeconds and activityLeaseRef must be configured together",
-              "rule": "has(self.idleTimeoutSeconds) == has(self.activityLeaseRef)"
-            }
-          ]
+          "type": "object"
         },
         "operatingMode": {
           "default": "Running",
@@ -193,7 +164,7 @@
           "type": "string"
         },
         "provisioning": {
-          "description": "AgentInstanceProvisioning configures mandatory upstream pool allocation.\nWhen omitted, Arally creates or reuses a configuration-specific pool.",
+          "description": "AgentInstanceProvisioning configures mandatory upstream pool allocation.\nWhen omitted, AgentRally creates or reuses a configuration-specific pool.",
           "properties": {
             "claimTimeoutSeconds": {
               "default": 60,
@@ -239,7 +210,7 @@
           "type": "string"
         },
         "revision": {
-          "description": "Revision optionally selects a published definition revision. Omitted pins\nthe latest revision on first allocation and on explicit execution replacement.",
+          "description": "Revision optionally selects a published definition revision. Omitted pins\nthe latest revision on first allocation and preserves it across restarts.",
           "pattern": "^[a-f0-9]{64}$",
           "type": "string"
         },
@@ -268,11 +239,26 @@
               "minLength": 1,
               "type": "string"
             },
+            "persistence": {
+              "description": "Persistence retains platform data independently of execution. Recovery and GC are unavailable.",
+              "properties": {
+                "retentionSeconds": {
+                  "format": "int64",
+                  "maximum": 31536000,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "retentionSeconds"
+              ],
+              "type": "object"
+            },
             "readOnly": {
               "type": "boolean"
             },
             "volumeClaimTemplate": {
-              "description": "VolumeClaimTemplate provisions a private PVC for each Sandbox, including\nwarm instances. Core owns the PVC for the lifetime of that Sandbox.",
+              "description": "VolumeClaimTemplate normally provisions a Core-owned PVC per Sandbox.\nWith Persistence, the Operator provisions one independently retained PVC.",
               "properties": {
                 "accessModes": {
                   "description": "accessModes contains the desired access modes the volume should have.\nMore info: https://kubernetes.io/docs/concepts/storage/persistent-volumes#access-modes-1",
@@ -446,6 +432,10 @@
             {
               "message": "exclusive requires existingClaimRef",
               "rule": "!has(self.exclusive) || !self.exclusive || has(self.existingClaimRef)"
+            },
+            {
+              "message": "persistence requires volumeClaimTemplate",
+              "rule": "!has(self.persistence) || has(self.volumeClaimTemplate)"
             }
           ]
         }
@@ -459,34 +449,19 @@
         {
           "message": "warmPoolRef cannot be added or removed after creation",
           "rule": "(has(self.provisioning) \u0026\u0026 has(self.provisioning.warmPoolRef)) == (has(oldSelf.provisioning) \u0026\u0026 has(oldSelf.provisioning.warmPoolRef))"
+        },
+        {
+          "message": "persistent workspace mode must be chosen at creation",
+          "rule": "(has(self.workspace) \u0026\u0026 has(self.workspace.persistence)) == (has(oldSelf.workspace) \u0026\u0026 has(oldSelf.workspace.persistence))"
+        },
+        {
+          "message": "persistent workspace configuration is immutable",
+          "rule": "!(has(oldSelf.workspace) \u0026\u0026 has(oldSelf.workspace.persistence)) || (has(self.workspace) \u0026\u0026 self.workspace == oldSelf.workspace)"
         }
       ]
     },
     "status": {
       "properties": {
-        "activity": {
-          "description": "Activity observes the optional caller-provided activity contract.",
-          "properties": {
-            "idleDeadline": {
-              "format": "date-time",
-              "type": "string"
-            },
-            "lastActivityAt": {
-              "format": "date-time",
-              "type": "string"
-            },
-            "suspended": {
-              "description": "Suspended records automatic idle suspension; explicit operatingMode still wins.",
-              "type": "boolean"
-            },
-            "validUntil": {
-              "description": "ValidUntil is the activity heartbeat's freshness deadline.",
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          "type": "object"
-        },
         "appliedRevision": {
           "description": "AppliedRevision is populated only after observing the owned execution Pod.",
           "type": "string"
@@ -553,6 +528,13 @@
         "definition": {
           "description": "Definition pins the published configuration independently of later updates.",
           "properties": {
+            "agentContainer": {
+              "description": "AgentContainer is the actual container name resolved from this revision.\nMissing on older bindings until the controller verifies that revision.",
+              "type": "string"
+            },
+            "invocationProtocol": {
+              "type": "string"
+            },
             "name": {
               "type": "string"
             },
@@ -721,7 +703,7 @@
           "type": "string"
         },
         "sandboxUID": {
-          "description": "SandboxUID identifies the current execution for fencing caller activity.",
+          "description": "SandboxUID identifies the assigned native Sandbox, not a process lifetime.",
           "type": "string"
         },
         "serviceFQDN": {
@@ -774,6 +756,13 @@
               "type": "string"
             },
             "uid": {
+              "description": "UID is a type that holds unique ID values, including UUIDs.  Because we\ndon't ONLY use UUIDs, this is an alias to string.  Being a type captures\nintent and helps make sure that UIDs and names do not get conflated.",
+              "type": "string"
+            },
+            "workspaceName": {
+              "type": "string"
+            },
+            "workspaceUID": {
               "description": "UID is a type that holds unique ID values, including UUIDs.  Because we\ndon't ONLY use UUIDs, this is an alias to string.  Being a type captures\nintent and helps make sure that UIDs and names do not get conflated.",
               "type": "string"
             }

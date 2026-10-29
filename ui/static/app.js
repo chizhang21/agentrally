@@ -27,7 +27,17 @@ import {
   replacement,
   conditionState,
   groupSpec,
+  upgradeSpec,
 } from "./agent-form.js";
+import { createSecret } from "./secret-dialog.js";
+import {
+  updateContent,
+  technicalDetails,
+  revisionLabel,
+  resourceSummary,
+  prewarmingSummary,
+  renderOverview,
+} from "./presentation.js";
 import {
   DefinitionSettingsEditor,
   InstanceSettingsEditor,
@@ -70,6 +80,10 @@ let requestAbort,
   onSave,
   settingsEditor,
   loading = false;
+let pageActions = "",
+  lastRefresh = 0,
+  refreshFailures = 0,
+  bootstrapAt = 0;
 let pendingPath = ["login", "register"].includes(route.kind)
   ? "/overview"
   : location.pathname + location.search;
@@ -82,6 +96,7 @@ const auth = new ConsoleAuth(api, async (signedIn) => {
     definitions: [],
     references: [],
   };
+  bootstrapAt = 0;
   await navigate(signedIn ? pendingPath : "/login", true);
 });
 const field = (name, title, value = "", extra = "") =>
@@ -91,7 +106,20 @@ const option = (value, title, selected = false) =>
 const select = (name, title, options) =>
   `<label for="field-${name}">${escape(t(title))}</label><select id="field-${name}" name="${name}">${options}</select>`;
 const button = (action, title, name = "") =>
-  `<button type="button" class="${action.startsWith("delete-") ? "danger" : action.startsWith("create-") ? "primary" : ""}" data-action="${action}" data-name="${escape(name)}">${escape(t(title))}</button>`;
+  `<button type="button" class="${action.startsWith("delete-") ? "danger" : action.startsWith("create-") || action === "resume" ? "primary" : ""}" data-action="${action}" data-name="${escape(name)}">${escape(t(title))}</button>`;
+const moreActions = (html) =>
+  `<details id="more-actions" class="action-menu"><summary>${escape(t("More actions"))}</summary><div>${html}</div></details>`;
+const settingsTabs = () =>
+  tabs(
+    [
+      ["settings", "/settings", t("Installation")],
+      ["authentication", "/authentication", t("Identity and sign-in")],
+      ...(auth.session.user.platformAdmin
+        ? [["users", "/users", t("User management")]]
+        : []),
+    ],
+    route.kind,
+  );
 const navigationLink = (url, title, symbol, active) =>
   `<a href="${escape(url)}" data-link class="nav-link${active ? " active" : ""}" title="${escape(t(title))}" aria-label="${escape(t(title))}"${active ? ' aria-current="page"' : ""}>${icon(symbol)}<span>${escape(t(title))}</span></a>`;
 const json = (value) =>
@@ -99,6 +127,20 @@ const json = (value) =>
 function ready(resource) {
   const value = conditionState(resource);
   return `<span class="status ${value === "True" ? "good" : value === "False" ? "warn" : "neutral"}">${escape(t(value === "True" ? "Ready" : value === "False" ? "Not ready" : "Unknown"))}</span>`;
+}
+function applicationLink(value) {
+  try {
+    const url = new URL(value);
+    if (
+      ["http:", "https:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password
+    )
+      return `<a href="${escape(url.href)}" target="_blank" rel="noopener noreferrer">${escape(t("Open application"))} ${icon("external")}</a>`;
+  } catch {
+    /* Show no link for an invalid application endpoint. */
+  }
+  return code();
 }
 function conditions(resource) {
   return table(
@@ -131,7 +173,7 @@ function toast(message) {
 function renderShell() {
   document.body.classList.remove("signed-out");
   $("global-search").hidden = navigationSection(route) !== "instances";
-  const navigation = navigationModel(route, auth.session.user);
+  const navigation = navigationModel(route, auth.session.user, state.platform);
   $("cluster-switcher").closest(".agentGroup-context").hidden = [
     "authentication",
     "sdk-access",
@@ -141,21 +183,27 @@ function renderShell() {
   ].includes(route.kind);
   for (const [id, entries] of [
     ["platform-nav", navigation.workspace],
-    ["integration-nav", navigation.connections],
     ["admin-nav", navigation.platform],
   ])
-    $(id).innerHTML = entries
-      .map((entry) =>
-        navigationLink(entry.url, entry.title, entry.symbol, entry.active),
-      )
-      .join("");
-  $("cluster-switcher").innerHTML =
+    updateContent(
+      $(id),
+      entries
+        .map((entry) =>
+          navigationLink(entry.url, entry.title, entry.symbol, entry.active),
+        )
+        .join(""),
+      "navigation",
+    );
+  updateContent(
+    $("cluster-switcher"),
     option("", t("All clusters")) +
-    state.clusters
-      .map((cluster) =>
-        option(cluster.id, cluster.name, cluster.id === route.clusterId),
-      )
-      .join("");
+      state.clusters
+        .map((cluster) =>
+          option(cluster.id, cluster.name, cluster.id === route.clusterId),
+        )
+        .join(""),
+    "scope",
+  );
   const collectionTitle = {
     instances: "Agents",
     definitions: "Agent templates",
@@ -172,7 +220,7 @@ function renderShell() {
                 overview: "Overview",
                 groups: "AgentGroups",
                 users: "User management",
-                settings: "Platform information",
+                settings: "Settings",
                 authentication: "Identity and sign-in",
                 "sdk-access": "SDK access",
                 "sdk-binding": "SDK access",
@@ -194,19 +242,13 @@ function renderShell() {
   $("breadcrumbs").innerHTML = trail
     .map(([title, url]) => link(url, title))
     .join(" / ");
-  $("page-actions").innerHTML = button("refresh", "Refresh");
+  pageActions = button("refresh", "Refresh");
   $("data-warning").hidden = true;
   $("content").setAttribute("aria-busy", "false");
 }
 function groupTable(groups, allClusters = false) {
   return table(
-    [
-      "AgentGroup",
-      ...(allClusters ? ["Cluster"] : []),
-      "Namespace",
-      "Status",
-      "Role",
-    ],
+    ["AgentGroup", ...(allClusters ? ["Cluster"] : []), "Status", "Role"],
     groups.map((view) => {
       const object = view.resource;
       const clusterId = view.clusterId || route.clusterId;
@@ -221,7 +263,6 @@ function groupTable(groups, allClusters = false) {
               ),
             ]
           : []),
-        code(object.status?.namespace || object.spec.namespace),
         ready(object),
         escape(view.role),
       ];
@@ -231,16 +272,20 @@ function groupTable(groups, allClusters = false) {
 function instanceTable(views, allClusters = false) {
   const q = (route.query.q || "").trim().toLowerCase();
   const matches = views.filter(
-    ({ resource }) =>
-      !q ||
-      `${resource.metadata.name} ${resource.spec.agentGroupRef?.name || ""} ${resource.spec.definitionRef?.name || ""}`
-        .toLowerCase()
-        .includes(q),
+    ({ resource, clusterId = route.clusterId }) =>
+      (!route.query.status || instanceState(resource) === route.query.status) &&
+      (!route.query.group ||
+        `${clusterId}/${resource.spec.agentGroupRef?.name}` ===
+          route.query.group) &&
+      (!q ||
+        `${resource.metadata.name} ${resource.spec.agentGroupRef?.name || ""} ${resource.spec.definitionRef?.name || ""}`
+          .toLowerCase()
+          .includes(q)),
   );
-  if (q && !matches.length)
+  if ((q || route.query.status || route.query.group) && !matches.length)
     return empty(
       t("No matching AgentInstances"),
-      t("Try a different Agent name, AgentGroup, image or template."),
+      t("Search by Agent, Agent Group or template name."),
       button("clear-search", "Clear search"),
     );
   return table(
@@ -283,6 +328,17 @@ function instanceTable(views, allClusters = false) {
     }),
   );
 }
+function instanceFilters(views) {
+  const groups = [
+    ...new Set(
+      views.map(
+        ({ resource, clusterId = route.clusterId }) =>
+          `${clusterId}/${resource.spec.agentGroupRef?.name}`,
+      ),
+    ),
+  ].sort();
+  return `<div class="inventory-filters"><label for="agent-status-filter">${escape(t("Status"))}</label><select id="agent-status-filter" data-filter="status">${option("", t("All statuses"))}${["Running", "Starting", "Not ready", "Not started", "Suspended", "Suspending", "Resuming", "Expired", "Deleting"].map((status) => option(status, t(status), route.query.status === status)).join("")}</select>${!route.groupName ? `<label for="agent-group-filter">${escape(t("AgentGroup"))}</label><select id="agent-group-filter" data-filter="group">${option("", t("All groups"))}${groups.map((group) => option(group, group, route.query.group === group)).join("")}</select>` : ""}</div>`;
+}
 function definitionTable(views = [], allClusters = false) {
   return card(
     t("AgentDefinitions"),
@@ -321,7 +377,7 @@ function definitionTable(views = [], allClusters = false) {
           resource.spec.agentGroupRef?.name || route.groupName,
         ),
         code(resource.spec.container?.image || resource.spec.templateRef?.name),
-        code(resource.status?.currentRevision),
+        revisionLabel(resource.status?.currentRevision),
         ready(resource),
       ]),
     ),
@@ -360,7 +416,7 @@ function clusterInstances() {
             ),
             "warn",
           )
-        : instanceTable(state.instances),
+        : instanceFilters(state.instances) + instanceTable(state.instances),
       "",
       "instances-card",
     )
@@ -406,7 +462,7 @@ function clusterOverview() {
       "suspended",
       "Suspended",
       count(summary.agents.states.suspended, summary.agents.complete),
-      t("Desired operating mode"),
+      t("Confirmed suspension"),
     )
   }</div>`;
   const states = [
@@ -470,11 +526,8 @@ function render() {
   if (route.kind === "groups") {
     title = t("AgentGroups");
     description = t("AgentGroups you can access across configured clusters.");
-    if (route.clusterId && !state.groupIssues?.length)
-      $("page-actions").innerHTML += button(
-        "create-group",
-        "Create AgentGroup",
-      );
+    if (state.clusters.length)
+      pageActions += button("create-group", "Create AgentGroup");
     body =
       inventoryWarnings(state.groupIssues) +
       card(
@@ -488,17 +541,35 @@ function render() {
     description = t(
       "Visible Agents across your selected clusters and AgentGroups.",
     );
+    pageActions += button("create-instance", "Create AgentInstance");
     body =
       inventoryWarnings(state.instanceIssues) +
-      card(title, instanceTable(state.instances, true), "", "instances-card");
+      card(
+        title,
+        instanceFilters(state.instances) +
+          (state.instances.length
+            ? instanceTable(state.instances, true)
+            : empty(
+                t("No Agents yet"),
+                t("Create an Agent from a template in an Agent Group."),
+                button("create-instance", "Create AgentInstance"),
+              )),
+        "",
+        "instances-card",
+      );
   } else if (route.kind === "definitions") {
     title = t("Agent templates");
-    description = t(
-      "Reusable AgentDefinitions. Open an AgentGroup to create a template.",
-    );
+    description = t("Reusable application settings for your Agents.");
+    pageActions += button("create-definition", "Create AgentDefinition");
     body =
       inventoryWarnings(state.groupIssues) +
-      definitionTable(state.definitions, true);
+      (state.definitions.length
+        ? definitionTable(state.definitions, true)
+        : empty(
+            t("No templates yet"),
+            t("Create a template, then launch Agents from it."),
+            button("create-definition", "Create AgentDefinition"),
+          ));
   } else if (route.kind === "tool-gateways") {
     title = t("Tool gateway");
     description = t("Manage MCP tool access within each AgentGroup.");
@@ -507,34 +578,26 @@ function render() {
       renderToolDirectory(state.platform, state.groups, state.clusters);
   } else if (route.kind === "authentication") {
     title = t("Identity and sign-in");
-    body = renderAuthentication(
-      state.authentication,
-      auth.session.user.platformAdmin,
-    );
+    body =
+      settingsTabs() +
+      renderAuthentication(
+        state.authentication,
+        auth.session.user.platformAdmin,
+      );
   } else if (["sdk-access", "sdk-binding"].includes(route.kind)) {
     title = t("SDK access");
     description = t("E2B-compatible SDK bindings and calling keys.");
     body = renderSDKAccess(state, route, auth.session.user);
-  } else if (["overview", "clusters"].includes(route.kind)) {
-    title = t(route.kind === "overview" ? "Overview" : "Clusters");
+  } else if (route.kind === "overview") {
+    title = t("Overview");
+    description = t("Current health and resources that need attention.");
+    pageActions += button("create-instance", "Create AgentInstance");
+    body = renderOverview(state);
+  } else if (route.kind === "clusters") {
+    title = t("Clusters");
     description = t(
       "Select a cluster to manage its AgentGroups and AgentInstances.",
     );
-    if (route.kind === "overview") {
-      const online = state.clusters.filter(
-        (cluster) => cluster.connectionState === "Online",
-      ).length;
-      body = `<div class="metrics overview-metrics">${[
-        ["Configured clusters", state.clusters.length],
-        ["Online", online],
-        ["Unavailable", state.clusters.length - online],
-      ]
-        .map(
-          ([label, value]) =>
-            `<div class="metric"><span class="metric-label">${escape(t(label))}</span><strong>${value}</strong></div>`,
-        )
-        .join("")}</div>`;
-    }
     body += card(
       t("Configured clusters"),
       table(
@@ -626,10 +689,7 @@ function render() {
     } else {
       if (route.tab === "agent-groups") {
         if (!state.groupIssues?.length)
-          $("page-actions").innerHTML += button(
-            "create-group",
-            "Create AgentGroup",
-          );
+          pageActions += button("create-group", "Create AgentGroup");
         body +=
           inventoryWarnings(state.groupIssues) +
           card(
@@ -646,9 +706,9 @@ function render() {
   } else if (route.kind === "group") {
     const group = state.group.resource;
     title = group.metadata.name;
-    description = t("Namespace: {namespace}", {
-      namespace: group.status?.namespace || group.spec.namespace || "—",
-    });
+    description = t(
+      "Shared templates, access and resource limits for your Agents.",
+    );
     body = tabs(
       [
         "overview",
@@ -658,21 +718,26 @@ function render() {
         "pvcs",
         "members",
         "tool-gateway",
-      ].map((tab) => [
-        tab,
-        groupURL(route.clusterId, route.groupName, tab),
-        t(
-          {
-            overview: "Overview",
-            instances: "AgentInstances",
-            definitions: "AgentDefinitions",
-            secrets: "Secrets",
-            pvcs: "Persistent volume claims",
-            members: "Members",
-            "tool-gateway": "Tool gateway",
-          }[tab],
-        ),
-      ]),
+      ]
+        .filter(
+          (tab) =>
+            tab !== "tool-gateway" || state.platform?.toolGateway?.enabled,
+        )
+        .map((tab) => [
+          tab,
+          groupURL(route.clusterId, route.groupName, tab),
+          t(
+            {
+              overview: "Overview",
+              instances: "AgentInstances",
+              definitions: "AgentDefinitions",
+              secrets: "Secrets",
+              pvcs: "Persistent volume claims",
+              members: "Members",
+              "tool-gateway": "Tool gateway",
+            }[tab],
+          ),
+        ]),
       route.tab,
     );
     if (route.tab === "tool-gateway")
@@ -704,7 +769,12 @@ function render() {
           [t("Role"), escape(state.group.role)],
           [
             t("Agents"),
-            state.instanceError ? code() : String(state.instances.length),
+            state.instanceError
+              ? code()
+              : link(
+                  groupURL(route.clusterId, route.groupName, "instances"),
+                  String(state.instances.length),
+                ),
           ],
           [
             t("Maximum AgentInstances"),
@@ -719,8 +789,26 @@ function render() {
           ],
           [t("Pod security"), code(group.spec.podSecurity || "Restricted")],
           [
-            t("Namespace"),
-            code(group.status?.namespace || group.spec.namespace),
+            t("Retained workspaces"),
+            escape(
+              t(
+                group.spec.persistentWorkspaces
+                  ? "Enabled at creation"
+                  : "Disabled",
+              ),
+            ),
+          ],
+          [
+            t("Warm capacity per pool"),
+            code(String(group.spec.prewarming?.replicas ?? 0)),
+          ],
+          [
+            t("Total warm capacity limit"),
+            code(
+              group.spec.prewarming?.maxTotalReplicas === undefined
+                ? undefined
+                : String(group.spec.prewarming.maxTotalReplicas),
+            ),
           ],
         ]),
         "",
@@ -728,42 +816,46 @@ function render() {
       );
     if (["overview", "instances"].includes(route.tab)) {
       if (!group.metadata.deletionTimestamp && conditionState(group) === "True")
-        $("page-actions").innerHTML += button(
-          "create-instance",
-          "Create AgentInstance",
-        );
-      body += state.instanceError
-        ? notice(state.instanceError, "warn")
-        : card(
-            t("AgentInstances"),
-            instanceTable(state.instances),
-            "",
-            "instances-card",
-          );
+        pageActions += button("create-instance", "Create AgentInstance");
+      if (route.tab === "instances")
+        body += state.instanceError
+          ? notice(state.instanceError, "warn")
+          : card(
+              t("AgentInstances"),
+              instanceFilters(state.instances) + instanceTable(state.instances),
+              "",
+              "instances-card",
+            );
     }
     if (route.tab === "definitions") {
       if (!group.metadata.deletionTimestamp)
-        $("page-actions").innerHTML += button(
-          "create-definition",
-          "Create AgentDefinition",
-        );
+        pageActions += button("create-definition", "Create AgentDefinition");
       body += definitionTable(state.definitions);
     }
     if (route.tab === "overview") {
       if (state.group.role === "Owner")
-        $("page-actions").innerHTML +=
+        pageActions +=
           button("edit-group", "Edit group policy") +
-          button("delete-group", "Delete AgentGroup");
+          moreActions(button("delete-group", "Delete AgentGroup"));
       body +=
-        card(t("Group conditions"), conditions(group)) +
-        card(t("Native group spec"), json(group.spec));
+        resourceSummary(group) +
+        technicalDetails(
+          details([
+            [
+              t("Namespace"),
+              code(group.status?.namespace || group.spec.namespace),
+            ],
+          ]) +
+            card(t("Group conditions"), conditions(group)) +
+            card(t("Native group spec"), json(group.spec)),
+        );
     } else if (["secrets", "pvcs"].includes(route.tab)) {
       if (
         route.tab === "secrets" &&
         !group.metadata.deletionTimestamp &&
         conditionState(group) === "True"
       )
-        $("page-actions").innerHTML += button("create-secret", "Create Secret");
+        pageActions += button("create-secret", "Create Secret");
       body += notice(
         t(
           route.tab === "secrets"
@@ -804,7 +896,7 @@ function render() {
       );
     } else if (route.tab === "members") {
       if (state.group.role === "Owner")
-        $("page-actions").innerHTML += button("add-member", "Add member");
+        pageActions += button("add-member", "Add member");
       body += card(
         t("Members"),
         table(
@@ -825,10 +917,10 @@ function render() {
     title = definition.metadata.name;
     description = t("AgentGroup: {name}", { name: route.groupName });
     if (!definition.metadata.deletionTimestamp)
-      $("page-actions").innerHTML +=
+      pageActions +=
         button("edit-definition", "Edit AgentDefinition") +
         button("create-instance", "Create AgentInstance") +
-        button("delete-definition", "Delete AgentDefinition");
+        moreActions(button("delete-definition", "Delete AgentDefinition"));
     body =
       card(
         t("AgentDefinition"),
@@ -845,39 +937,59 @@ function render() {
                 definition.spec.templateRef?.name,
             ),
           ],
-          [t("Published revision"), code(definition.status?.currentRevision)],
+          [
+            t("Published revision"),
+            revisionLabel(definition.status?.currentRevision),
+          ],
           [t("Model"), code(definition.spec.modelProvider?.model)],
         ]),
       ) +
+      resourceSummary(definition) +
+      prewarmingSummary(definition) +
       notice(
         t(
-          "Definition updates publish a new revision. Existing instances keep their accepted revision until explicit replacement.",
+          "Template updates publish a new revision. Existing Agents keep their accepted revision until an explicit upgrade.",
         ),
       ) +
       renderDefinitionStorage(definition) +
-      card(t("Conditions"), conditions(definition));
+      technicalDetails(
+        details([
+          [t("Published revision"), code(definition.status?.currentRevision)],
+          [t("Invocation protocol"), code(definition.spec.invocationProtocol)],
+        ]) + card(t("Conditions"), conditions(definition)),
+      );
   } else if (route.kind === "instance") {
     const instance = state.instance.resource;
     title = instance.metadata.name;
     description = t("AgentGroup: {name}", { name: route.groupName });
     if (!instance.metadata.deletionTimestamp) {
-      $("page-actions").innerHTML += button(
-        "edit-instance",
-        "Edit AgentInstance",
-      );
+      pageActions += button("edit-instance", "Edit AgentInstance");
       if (conditionState(instance, "Expired") !== "True") {
         const suspended = instance.spec.operatingMode === "Suspended";
         const unallocated = !instance.status?.sandboxName;
-        $("page-actions").innerHTML += button(
+        pageActions += button(
           suspended ? "resume" : "suspend",
           suspended ? (unallocated ? "Start" : "Resume") : "Suspend",
         );
-        if (!unallocated)
-          $("page-actions").innerHTML += button("restart", "Restart");
       }
-      $("page-actions").innerHTML += button(
-        "delete-instance",
-        "Delete AgentInstance",
+      const current = state.definitions?.find(
+        (view) =>
+          view.resource.metadata.name === instance.spec.definitionRef?.name,
+      )?.resource;
+      const canUpgrade =
+        !instance.spec.workspace?.persistence &&
+        conditionState(instance, "Expired") !== "True" &&
+        instance.status?.definition &&
+        conditionState(current || {}) === "True" &&
+        current?.status?.currentRevision !==
+          instance.status.definition.revision;
+      pageActions += moreActions(
+        (instance.status?.sandboxName &&
+        conditionState(instance, "Expired") !== "True"
+          ? button("restart", "Restart")
+          : "") +
+          (canUpgrade ? button("upgrade", "Upgrade template") : "") +
+          button("delete-instance", "Delete AgentInstance"),
       );
     }
     const definition = state.definitions?.find(
@@ -903,15 +1015,36 @@ function render() {
             ),
           ],
           [t("Status"), escape(t(instanceState(instance)))],
-          [t("Service"), code(instance.status?.serviceFQDN)],
-          [t("Interaction URL"), code(instance.status?.interaction?.url)],
+          [
+            t("Accepted revision"),
+            revisionLabel(instance.status?.definition?.revision),
+          ],
+          ...(instance.status?.interaction?.url
+            ? [
+                [
+                  t("Application"),
+                  applicationLink(instance.status.interaction.url),
+                ],
+              ]
+            : []),
         ]),
       ) +
+      resourceSummary(instance) +
+      (!instance.spec.workspace?.persistence &&
+      definition?.status?.currentRevision &&
+      instance.status?.definition?.revision &&
+      definition.status.currentRevision !== instance.status.definition.revision
+        ? notice(
+            t(
+              "A newer template revision is available. Use Upgrade template to apply it.",
+            ),
+          )
+        : "") +
       renderInstanceStorage(instance, definition, {
         pvcs: state.pvcs,
         error: state.storageError,
       }) +
-      `<details class="detail-options"><summary>${escape(t("Configuration revisions"))}</summary>${details(
+      `<details id="configuration-revisions" class="detail-options"><summary>${escape(t("Configuration revisions"))}</summary>${details(
         [
           [
             t("Selected revision"),
@@ -923,38 +1056,50 @@ function render() {
           [t("Resource version"), code(instance.metadata.resourceVersion)],
         ],
       )}</details>` +
-      card(t("Conditions"), conditions(instance));
+      technicalDetails(
+        details([[t("Service"), code(instance.status?.serviceFQDN)]]) +
+          card(t("Conditions"), conditions(instance)),
+      );
   } else if (route.kind === "users") {
     title = t("User management");
-    $("page-actions").innerHTML += button("create-user", "Create user");
-    body = card(
-      title,
-      table(
-        ["Username", "Platform role", "Status", "Actions"],
-        state.users.map((user) => [
-          escape(user.username) +
-            (user.authProvider
-              ? `<span class="subtext">${escape(user.displayName || t("Single sign-on"))}</span>`
-              : ""),
-          escape(t(user.platformAdmin ? "Administrator" : "Standard user")),
-          escape(t(user.disabled ? "Disabled" : "Enabled")),
-          (user.authProvider
-            ? ""
-            : button("reset-password", "Reset password", user.username)) +
-            button(
-              user.disabled ? "enable-user" : "disable-user",
-              user.disabled ? "Enable" : "Disable",
-              user.username,
+    if (auth.session.user.platformAdmin)
+      pageActions += button("create-user", "Create user");
+    body =
+      settingsTabs() +
+      (!auth.session.user.platformAdmin
+        ? notice(t("Administrator access required."), "warn")
+        : card(
+            title,
+            table(
+              ["Username", "Platform role", "Status", "Actions"],
+              (state.users || []).map((user) => [
+                escape(user.username) +
+                  (user.authProvider
+                    ? `<span class="subtext">${escape(user.displayName || t("Single sign-on"))}</span>`
+                    : ""),
+                escape(
+                  t(user.platformAdmin ? "Administrator" : "Standard user"),
+                ),
+                escape(t(user.disabled ? "Disabled" : "Enabled")),
+                (user.authProvider
+                  ? ""
+                  : button("reset-password", "Reset password", user.username)) +
+                  button(
+                    user.disabled ? "enable-user" : "disable-user",
+                    user.disabled ? "Enable" : "Disable",
+                    user.username,
+                  ),
+              ]),
             ),
-        ]),
-      ),
-    );
+          ));
   } else if (route.kind === "settings") {
-    title = t("Platform information");
-    body = renderPlatformInformation(state.platform, {
-      registrationEnabled: auth.registrationEnabled,
-      oidc: auth.oidc,
-    });
+    title = t("Settings");
+    body =
+      settingsTabs() +
+      renderPlatformInformation(state.platform, {
+        registrationEnabled: auth.registrationEnabled,
+        oidc: auth.oidc,
+      });
   } else {
     title = t("Page not found");
     body = empty(title, t("Select a cluster from the navigation."));
@@ -975,7 +1120,12 @@ function render() {
   $("page-title").textContent = title;
   $("page-description").textContent = description;
   document.title = `${title} · AgentRally`;
-  $("content").innerHTML = body;
+  updateContent($("content"), body, location.pathname + location.search);
+  updateContent(
+    $("page-actions"),
+    pageActions,
+    location.pathname + location.search,
+  );
   const selectedTab = $("content").querySelector(".tabs a.active");
   if (selectedTab) {
     const nav = selectedTab.parentElement;
@@ -985,7 +1135,7 @@ function render() {
       nav.scrollLeft += itemBox.left - navBox.left;
   }
 }
-async function refresh() {
+async function refresh({ background = false } = {}) {
   if (!auth.session || ["login", "register", "password"].includes(route.kind))
     return;
   requestAbort?.abort();
@@ -995,20 +1145,34 @@ async function refresh() {
   loading = true;
   $("content").setAttribute("aria-busy", "true");
   try {
+    const cached =
+      background && bootstrapAt && Date.now() - bootstrapAt < 60000;
     const next = {
-      clusters: (await api.request("/v1/clusters", { signal })).items,
+      clusters: cached
+        ? state.clusters
+        : (await api.request("/v1/clusters", { signal })).items,
       groups: [],
       instances: [],
       references: [],
       definitions: [],
     };
     try {
-      next.platform = await api.request("/v1/platform/config", { signal });
+      next.platform = cached
+        ? state.platform
+        : await api.request("/v1/platform/config", { signal });
+      if (!cached) bootstrapAt = Date.now();
     } catch (error) {
       if (signal.aborted || error.status === 401) throw error;
       next.platformError = error.message;
     }
-    if (
+    if (route.kind === "overview") {
+      const groups = await loadGroups(api, next.clusters, signal);
+      const instances = await loadInstances(api, groups.items, signal);
+      next.groups = groups.items;
+      next.instances = instances.items;
+      next.groupIssues = groups.issues;
+      next.instanceIssues = [...groups.issues, ...instances.issues];
+    } else if (
       ["groups", "instances", "definitions", "tool-gateways"].includes(
         route.kind,
       )
@@ -1035,7 +1199,7 @@ async function refresh() {
           ...resources.issues,
         ];
       }
-    } else if (route.kind === "authentication") {
+    } else if (["authentication", "settings"].includes(route.kind)) {
       next.authentication = await api.request("/v1/auth/config", { signal });
       auth.oidc = next.authentication.oidc || null;
       auth.registrationEnabled = next.authentication.registrationEnabled;
@@ -1172,21 +1336,48 @@ async function refresh() {
         next.references = (
           await api.request(`${base}/${route.tab}`, { signal })
         ).items;
-    } else if (route.kind === "users")
+    } else if (route.kind === "users" && auth.session.user.platformAdmin)
       next.users = (await api.request("/v1/users", { signal })).items;
     if (currentGeneration !== generation) return;
+    next.scope = location.pathname + location.search;
     state = next;
+    refreshFailures = 0;
+    for (const node of document.querySelectorAll("[data-stale-disabled]")) {
+      node.disabled = false;
+      delete node.dataset.staleDisabled;
+    }
     $("alert").hidden = true;
     render();
   } catch (error) {
     if (signal.aborted || currentGeneration !== generation) return;
-    // Clear stale resource actions after an authorization or connectivity failure.
+    refreshFailures++;
+    const transient = !error.status || error.status >= 500;
+    if (
+      background &&
+      transient &&
+      state.scope === location.pathname + location.search
+    ) {
+      state.stale = true;
+      $("data-warning").textContent = t(
+        "Connection interrupted. Showing the last observation; changes are disabled until refresh succeeds.",
+      );
+      $("data-warning").hidden = false;
+      for (const node of document.querySelectorAll(
+        '#content button:not(:disabled), #page-actions button:not(:disabled):not([data-action="refresh"])',
+      )) {
+        node.disabled = true;
+        node.dataset.staleDisabled = "true";
+      }
+      return;
+    }
+    // Authorization failures must never leave protected data on screen.
     $("page-actions").innerHTML = button("refresh", "Refresh");
     $("content").replaceChildren();
     problem(error);
   } finally {
     if (currentGeneration === generation) {
       loading = false;
+      lastRefresh = Date.now();
       $("content").setAttribute("aria-busy", "false");
     }
   }
@@ -1199,7 +1390,8 @@ async function navigate(path, replace = false) {
   if (!replace) history.pushState({}, "", path);
   else history.replaceState({}, "", path);
   route = parseRoute(location.href);
-  if ($("dialog").open) $("dialog").close();
+  for (const dialog of document.querySelectorAll("dialog[open]"))
+    dialog.close();
   closeNavigation();
   $("account-menu").open = false;
   $("global-search-query").value = route.query.q || "";
@@ -1233,6 +1425,7 @@ function modal(title, html, save, submitText = "Submit") {
   if (!$("dialog").open) $("dialog").showModal();
 }
 async function handle(action, name) {
+  if (state.stale && action !== "refresh") return;
   const base = api.groupPath(route.clusterId, route.groupName);
   const instance = state.instance?.resource;
   const definition = state.definition?.resource;
@@ -1278,6 +1471,68 @@ async function handle(action, name) {
     });
   }
   if (action === "refresh") return refresh();
+  if (
+    ["create-instance", "create-definition"].includes(action) &&
+    !route.groupName
+  ) {
+    const groups = state.groups.filter(
+      ({ resource }) =>
+        !resource.metadata.deletionTimestamp &&
+        conditionState(resource) === "True",
+    );
+    modal(
+      "Choose an Agent Group",
+      groups.length
+        ? select(
+            "scope",
+            "AgentGroup",
+            groups
+              .map(({ resource, clusterId = route.clusterId }) =>
+                option(
+                  `${clusterId}/${resource.metadata.name}`,
+                  `${state.clusters.find((c) => c.id === clusterId)?.name || clusterId} / ${resource.metadata.name}`,
+                ),
+              )
+              .join(""),
+          )
+        : notice(
+            t("Create a ready Agent Group before adding templates or Agents."),
+          ) + link("/agent-groups", t("AgentGroups")),
+      async (form) => {
+        const [cluster, group] = form.scope.split("/");
+        await navigate(
+          groupURL(
+            cluster,
+            group,
+            action === "create-instance" ? "instances" : "definitions",
+          ),
+        );
+        await handle(action);
+        return false;
+      },
+      "Continue",
+    );
+    $("submit").disabled = !groups.length;
+    return;
+  }
+  if (action === "create-group" && !route.clusterId) {
+    return modal(
+      "Choose a cluster",
+      select(
+        "cluster",
+        "Cluster",
+        state.clusters
+          .map((cluster) => option(cluster.id, cluster.name))
+          .join(""),
+      ),
+      async (form) => {
+        await navigate(clusterURL(form.cluster, "agent-groups"));
+        await handle(action);
+        return false;
+      },
+      "Continue",
+    );
+  }
   if (action === "clear-search")
     return navigate(
       route.groupName
@@ -1309,7 +1564,6 @@ async function handle(action, name) {
       },
     );
   }
-  // The explicit namespace prefix is fixed by the compatibility-pinned CRD.
   if (action === "create-group")
     return modal(
       "Create AgentGroup",
@@ -1318,13 +1572,19 @@ async function handle(action, name) {
           "namespace",
           "Namespace (optional)",
           "",
-          'pattern="arally-[a-z0-9]([-a-z0-9]*[a-z0-9])?" maxlength="63"',
+          'pattern="agentrally-[a-z0-9]([-a-z0-9]*[a-z0-9])?" maxlength="63"',
         ) +
         field(
           "quota",
           "Maximum AgentInstances",
           "20",
           'type="number" min="1" required',
+        ) +
+        `<label class="inline-option"><input type="checkbox" name="persistentWorkspaces">${escape(t("Allow retained workspaces (preview)"))}</label>` +
+        notice(
+          t(
+            "This choice is permanent. Retained workspaces protect data after deletion; recovery and automatic cleanup are not available.",
+          ),
         ),
       async (form) => {
         await api.request(api.groupPath(route.clusterId), {
@@ -1332,6 +1592,7 @@ async function handle(action, name) {
           body: {
             name: form.name,
             spec: {
+              persistentWorkspaces: form.persistentWorkspaces === "on",
               ...(form.namespace ? { namespace: form.namespace } : {}),
               quota: {
                 hard: { "count/agentinstances.arally.io": form.quota },
@@ -1405,6 +1666,8 @@ async function handle(action, name) {
       },
     );
     const editorInventory = {
+      persistentWorkspaces: !!state.group.resource.spec.persistentWorkspaces,
+      createSecret: () => createSecret(api, base),
       namespace:
         state.group.resource.status?.namespace ||
         state.group.resource.spec.namespace,
@@ -1453,14 +1716,30 @@ async function handle(action, name) {
     toast("Configuration accepted.");
     return refresh();
   }
-  if (action === "restart") {
+  if (["restart", "upgrade"].includes(action)) {
+    const revision = state.definitions.find(
+      ({ resource }) =>
+        resource.metadata.name === instance.spec.definitionRef.name,
+    )?.resource.status?.currentRevision;
+    const upgrading = action === "upgrade";
     return modal(
-      "Restart AgentInstance",
+      upgrading ? "Upgrade template" : "Restart AgentInstance",
       notice(
         t(
-          "Restart replaces the current execution and applies its latest configuration.",
+          upgrading
+            ? "Upgrade replaces execution with the selected template revision. Check workspace behavior before continuing."
+            : "Restart replaces execution and keeps the accepted template revision.",
         ),
-      ),
+      ) +
+        (upgrading
+          ? details([
+              [
+                t("Accepted revision"),
+                revisionLabel(instance.status?.definition?.revision),
+              ],
+              [t("New revision"), revisionLabel(revision)],
+            ])
+          : ""),
       async () => {
         await api.request(
           api.instancePath(
@@ -1470,15 +1749,20 @@ async function handle(action, name) {
           ),
           {
             method: "PUT",
-            body: replacement(instance, {
-              ...instance.spec,
-              restartToken: crypto.randomUUID(),
-            }),
+            body: replacement(
+              instance,
+              upgrading
+                ? upgradeSpec(instance, revision)
+                : {
+                    ...instance.spec,
+                    restartToken: crypto.randomUUID(),
+                  },
+            ),
           },
         );
         await refresh();
       },
-      "Restart",
+      upgrading ? "Upgrade" : "Restart",
     );
   }
   if (
@@ -1677,11 +1961,25 @@ $("cluster-switcher").addEventListener("change", (event) =>
 $("global-search").addEventListener("submit", (event) => {
   event.preventDefault();
   const q = new FormData(event.target).get("q");
-  navigate(
+  const path =
     route.kind === "instances"
-      ? `${scopedURL("/instances", route.clusterId)}${route.clusterId ? "&" : "?"}q=${encodeURIComponent(q)}`
-      : `${route.groupName ? groupURL(route.clusterId, route.groupName, "instances") : clusterURL(route.clusterId, "instances")}?q=${encodeURIComponent(q)}`,
-  );
+      ? scopedURL("/instances", route.clusterId)
+      : route.groupName
+        ? groupURL(route.clusterId, route.groupName, "instances")
+        : clusterURL(route.clusterId, "instances");
+  const url = new URL(path, location.origin);
+  for (const key of ["status", "group"])
+    if (route.query[key]) url.searchParams.set(key, route.query[key]);
+  if (q) url.searchParams.set("q", q);
+  navigate(url.pathname + url.search);
+});
+document.addEventListener("change", (event) => {
+  const key = event.target.dataset.filter;
+  if (!key) return;
+  const url = new URL(location.href);
+  if (event.target.value) url.searchParams.set(key, event.target.value);
+  else url.searchParams.delete(key);
+  navigate(url.pathname + url.search);
 });
 $("logout").addEventListener("click", () => auth.logout().catch(problem));
 $("nav-toggle").innerHTML = icon("menu");
@@ -1726,9 +2024,36 @@ window.addEventListener("popstate", () =>
   navigate(location.pathname + location.search, true),
 );
 setInterval(() => {
-  if (!loading && !$("dialog").open && document.visibilityState === "visible")
-    refresh();
-}, 5000);
+  if (
+    [
+      "settings",
+      "authentication",
+      "users",
+      "sdk-access",
+      "sdk-binding",
+    ].includes(route.kind)
+  )
+    return;
+  const transitioning =
+    state.instance &&
+    ["Starting", "Suspending", "Resuming", "Deleting"].includes(
+      instanceState(state.instance.resource),
+    );
+  const delay = refreshFailures
+    ? Math.min(60000, 5000 * 2 ** refreshFailures)
+    : transitioning
+      ? 5000
+      : route.kind === "instance" || route.kind === "definition"
+        ? 15000
+        : 30000;
+  if (
+    !loading &&
+    !document.querySelector("dialog[open]") &&
+    document.visibilityState === "visible" &&
+    Date.now() - lastRefresh >= delay
+  )
+    refresh({ background: true });
+}, 1000);
 localizeShell();
 try {
   await auth.restore();

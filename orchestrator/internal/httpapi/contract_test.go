@@ -17,7 +17,7 @@ func TestNativeSchemaMatchesOperator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"agentgroups", "agentdefinitions", "agentinstances", "clustercapabilities"} {
+	for _, name := range []string{"agentgroups", "agentdefinitions", "agentinstances", "agentworkspaces", "clustercapabilities"} {
 		t.Run(name, func(t *testing.T) {
 			if !reflect.DeepEqual(schemas[name], api.NativeSchema(name)) {
 				t.Fatalf("%s documentation schema drifted from Operator; run make sync-operator-schemas AGENTRALLY_OPERATOR_DIR=%s", name, root)

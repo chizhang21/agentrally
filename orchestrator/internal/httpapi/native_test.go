@@ -58,19 +58,19 @@ func fixtureNative(t *testing.T, admin bool) *nativeFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	group := newResource("AgentGroup", "demo", "", map[string]any{"namespace": "arally-demo"})
+	group := newResource("AgentGroup", "demo", "", map[string]any{"namespace": "agentrally-demo"})
 	group.SetUID(types.UID("group-uid"))
 	group.SetResourceVersion("10")
-	group.Object["status"] = map[string]any{"namespace": "arally-demo"}
-	namespace := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Namespace", "metadata": map[string]any{"name": "arally-demo"}}}
+	group.Object["status"] = map[string]any{"namespace": "agentrally-demo"}
+	namespace := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Namespace", "metadata": map[string]any{"name": "agentrally-demo"}}}
 	controller := true
 	namespace.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: group.GetAPIVersion(), Kind: group.GetKind(), Name: group.GetName(), UID: group.GetUID(), Controller: &controller}})
-	workload := newResource("AgentInstance", "agent", "arally-demo", map[string]any{"agentGroupRef": map[string]any{"name": "demo"}, "operatingMode": "Running", "definitionRef": map[string]any{"name": "definition"}})
+	workload := newResource("AgentInstance", "agent", "agentrally-demo", map[string]any{"agentGroupRef": map[string]any{"name": "demo"}, "operatingMode": "Running", "definitionRef": map[string]any{"name": "definition"}})
 	workload.SetUID("workload-uid")
 	workload.SetResourceVersion("20")
-	secret := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"name": "model", "namespace": "arally-demo", "annotations": map[string]any{"kubectl.kubernetes.io/last-applied-configuration": "sensitive-annotation"}}, "data": map[string]any{"token": "sensitive-value"}, "type": "Opaque"}}
+	secret := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"name": "model", "namespace": "agentrally-demo", "annotations": map[string]any{"kubectl.kubernetes.io/last-applied-configuration": "sensitive-annotation"}}, "data": map[string]any{"token": "sensitive-value"}, "type": "Opaque"}}
 	kinds := map[schema.GroupVersionResource]string{groupGVR: "AgentGroupList", definitionGVR: "AgentDefinitionList", instanceGVR: "AgentInstanceList", capabilitiesGVR: "ClusterCapabilitiesList", {Version: "v1", Resource: "secrets"}: "SecretList", {Version: "v1", Resource: "persistentvolumeclaims"}: "PersistentVolumeClaimList"}
-	definition := newResource("AgentDefinition", "definition", "arally-demo", map[string]any{"agentGroupRef": map[string]any{"name": "demo"}, "template": "generic", "container": map[string]any{"image": "example/agent:v1"}})
+	definition := newResource("AgentDefinition", "definition", "agentrally-demo", map[string]any{"agentGroupRef": map[string]any{"name": "demo"}, "template": "generic", "container": map[string]any{"image": "example/agent:v1"}})
 	definition.SetUID("definition-uid")
 	definition.SetResourceVersion("30")
 	client := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), kinds, group, namespace, definition, workload, secret)
@@ -141,7 +141,7 @@ func TestNativeWorkloadBindingConcurrencyAndSecretRedaction(t *testing.T) {
 	if got := f.request("PUT", nativeBase+"/workloads/agent", body, ""); got.Code != 200 {
 		t.Fatal(got.Code, got.Body.String())
 	}
-	obj, err := f.client.Resource(instanceGVR).Namespace("arally-demo").Get(context.Background(), "agent", metav1.GetOptions{})
+	obj, err := f.client.Resource(instanceGVR).Namespace("agentrally-demo").Get(context.Background(), "agent", metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestNativeWorkloadBindingConcurrencyAndSecretRedaction(t *testing.T) {
 	if refs.Code != 200 || !strings.Contains(refs.Body.String(), "token") || strings.Contains(refs.Body.String(), "sensitive") {
 		t.Fatal("secret value or annotation leaked", refs.Body.String())
 	}
-	if got := f.request("PUT", nativeBase, `{"resourceVersion":"10","spec":{"namespace":"arally-demo"}}`, ""); got.Code != 403 {
+	if got := f.request("PUT", nativeBase, `{"resourceVersion":"10","spec":{"namespace":"agentrally-demo"}}`, ""); got.Code != 403 {
 		t.Fatal("Member changed group policy", got.Code)
 	}
 }
@@ -177,7 +177,7 @@ func TestNativeNamespaceOwnershipAndDeletePreconditions(t *testing.T) {
 	if got := f.request("DELETE", nativeBase+"/workloads/agent", "", `"20"`); got.Code != 202 || !checked {
 		t.Fatal("delete not accepted", got.Code)
 	}
-	namespace, err := f.client.Resource(schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}).Get(context.Background(), "arally-demo", metav1.GetOptions{})
+	namespace, err := f.client.Resource(schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}).Get(context.Background(), "agentrally-demo", metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func TestNativeGroupNamespaceDefaultsAndImmutability(t *testing.T) {
 	if got := f.request("PUT", nativeBase, `{"resourceVersion":"10","spec":{"podSecurity":"Restricted"}}`, ""); got.Code != 200 {
 		t.Fatal("default namespace prevented a policy update", got.Code, got.Body.String())
 	}
-	if got := f.request("PUT", nativeBase, `{"resourceVersion":"10","spec":{"namespace":"arally-demo"}}`, ""); got.Code != 422 {
+	if got := f.request("PUT", nativeBase, `{"resourceVersion":"10","spec":{"namespace":"agentrally-demo"}}`, ""); got.Code != 422 {
 		t.Fatal("namespace was added after creation", got.Code)
 	}
 	delete(group.Object, "status")
@@ -341,7 +341,7 @@ func TestNativeEnvironmentVariablesPreserveSecretReferences(t *testing.T) {
 	if got := f.request("POST", nativeBase+"/definitions", string(body), ""); got.Code != 201 || strings.Contains(got.Body.String(), "sensitive-value") {
 		t.Fatal(got.Code, got.Body.String())
 	}
-	obj, err := f.client.Resource(definitionGVR).Namespace("arally-demo").Get(context.Background(), "configured", metav1.GetOptions{})
+	obj, err := f.client.Resource(definitionGVR).Namespace("agentrally-demo").Get(context.Background(), "configured", metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestNativeSecretCreationIsWriteOnlyAndNamespaceBound(t *testing.T) {
 	if response.Code != 201 || strings.Contains(response.Body.String(), value) || strings.Contains(response.Body.String(), base64.StdEncoding.EncodeToString([]byte(value))) || strings.Contains(response.Body.String(), "\"data\"") || !strings.Contains(response.Body.String(), "token") {
 		t.Fatal(response.Code, response.Body.String())
 	}
-	obj, err := f.client.Resource(secretGVR).Namespace("arally-demo").Get(context.Background(), "app-credentials", metav1.GetOptions{})
+	obj, err := f.client.Resource(secretGVR).Namespace("agentrally-demo").Get(context.Background(), "app-credentials", metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,7 +393,7 @@ func TestNativeSecretCreationIsWriteOnlyAndNamespaceBound(t *testing.T) {
 	if got := f.request("POST", foreign+"/secrets", string(body), ""); got.Code != 403 {
 		t.Fatal("cross-cluster Secret write allowed", got.Code)
 	}
-	namespace, _ := f.client.Resource(schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}).Get(context.Background(), "arally-demo", metav1.GetOptions{})
+	namespace, _ := f.client.Resource(schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}).Get(context.Background(), "agentrally-demo", metav1.GetOptions{})
 	namespace.SetOwnerReferences(nil)
 	_, err = f.client.Resource(schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}).Update(context.Background(), namespace, metav1.UpdateOptions{})
 	if err != nil {
@@ -414,15 +414,15 @@ func TestDefinitionsAndInstancesHaveSeparateGroupScopedContracts(t *testing.T) {
 	if got := f.request("POST", nativeBase+"/instances", body, ""); got.Code != 201 {
 		t.Fatal(got.Code, got.Body.String())
 	}
-	obj, err := f.client.Resource(instanceGVR).Namespace("arally-demo").Get(ctx, "second", metav1.GetOptions{})
+	obj, err := f.client.Resource(instanceGVR).Namespace("agentrally-demo").Get(ctx, "second", metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if obj.GetKind() != "AgentInstance" {
 		t.Fatal(obj.GetKind())
 	}
-	foreign := newResource("AgentDefinition", "foreign", "arally-demo", map[string]any{"agentGroupRef": map[string]any{"name": "other"}, "template": "generic", "container": map[string]any{"image": "image:v1"}})
-	if _, err = f.client.Resource(definitionGVR).Namespace("arally-demo").Create(ctx, foreign, metav1.CreateOptions{}); err != nil {
+	foreign := newResource("AgentDefinition", "foreign", "agentrally-demo", map[string]any{"agentGroupRef": map[string]any{"name": "other"}, "template": "generic", "container": map[string]any{"image": "image:v1"}})
+	if _, err = f.client.Resource(definitionGVR).Namespace("agentrally-demo").Create(ctx, foreign, metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	body = strings.Replace(body, `"definition"`, `"foreign"`, 1)
@@ -434,5 +434,47 @@ func TestDefinitionsAndInstancesHaveSeparateGroupScopedContracts(t *testing.T) {
 	}
 	if got := f.request("POST", nativeBase+"/instances", `{"name":"old","spec":{"agentGroupRef":{"name":"demo"},"template":"generic","runtime":{"image":"image:v1"}}}`, ""); got.Code != 422 {
 		t.Fatal("removed inline definition accepted", got.Code)
+	}
+}
+
+func TestPersistentGroupNamespaceRequiresPinnedUID(t *testing.T) {
+	f := fixtureNative(t, true)
+	ctx := context.Background()
+	group, err := f.client.Resource(groupGVR).Get(ctx, "demo", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	group.Object["spec"].(map[string]any)["persistentWorkspaces"] = true
+	nsResource := f.client.Resource(schema.GroupVersionResource{Version: "v1", Resource: "namespaces"})
+	ns, err := nsResource.Get(ctx, "agentrally-demo", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ns.SetOwnerReferences(nil)
+	ns.SetUID("pinned-namespace")
+	if _, err = nsResource.Update(ctx, ns, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, uid := range []string{"", "foreign", "pinned-namespace"} {
+		group.Object["status"].(map[string]any)["namespaceUID"] = uid
+		if _, err = f.client.Resource(groupGVR).Update(ctx, group, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"/instances", "/secrets", "/pvcs"} {
+			got := f.request("GET", nativeBase+path, "", "")
+			if uid == "pinned-namespace" && got.Code != 200 {
+				t.Fatalf("pinned persistent namespace rejected: %s %d", path, got.Code)
+			}
+			if uid != "pinned-namespace" && got.Code != 409 {
+				t.Fatalf("unpinned namespace accessed: %s %d", path, got.Code)
+			}
+		}
+	}
+	ns.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: "v1", Kind: "ConfigMap", Name: "foreign", UID: "foreign-owner"}})
+	if _, err = nsResource.Update(ctx, ns, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.request("GET", nativeBase+"/secrets", "", ""); got.Code != 409 {
+		t.Fatal("persistent namespace with an owner was accessed", got.Code)
 	}
 }

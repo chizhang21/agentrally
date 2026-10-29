@@ -870,6 +870,13 @@
           ],
           "type": "object"
         },
+        "invocationProtocol": {
+          "description": "InvocationProtocol declares the application's HTTP contract. It does not\nenable transport or establish application readiness.",
+          "enum": [
+            "HTTPJSONSSEV1"
+          ],
+          "type": "string"
+        },
         "modelProvider": {
           "properties": {
             "apiKeySecretRef": {
@@ -908,6 +915,21 @@
             "apiKeySecretRef",
             "baseURL",
             "model"
+          ],
+          "type": "object"
+        },
+        "prewarming": {
+          "description": "Prewarming requests capacity before any Instance exists. Enabling it asserts\nthat this application can safely run without instance identity or data.\nGroup prewarming supplies the per-pool cap and optional shared budget.\nThis policy is excluded from immutable application revisions.",
+          "properties": {
+            "replicas": {
+              "description": "Replicas is the requested number of ready, unassigned Sandboxes. Zero disables\nproactive preparation; only probe-checked, stateless applications are eligible.",
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "replicas"
           ],
           "type": "object"
         },
@@ -996,11 +1018,26 @@
               "minLength": 1,
               "type": "string"
             },
+            "persistence": {
+              "description": "Persistence retains platform data independently of execution. Recovery and GC are unavailable.",
+              "properties": {
+                "retentionSeconds": {
+                  "format": "int64",
+                  "maximum": 31536000,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "retentionSeconds"
+              ],
+              "type": "object"
+            },
             "readOnly": {
               "type": "boolean"
             },
             "volumeClaimTemplate": {
-              "description": "VolumeClaimTemplate provisions a private PVC for each Sandbox, including\nwarm instances. Core owns the PVC for the lifetime of that Sandbox.",
+              "description": "VolumeClaimTemplate normally provisions a Core-owned PVC per Sandbox.\nWith Persistence, the Operator provisions one independently retained PVC.",
               "properties": {
                 "accessModes": {
                   "description": "accessModes contains the desired access modes the volume should have.\nMore info: https://kubernetes.io/docs/concepts/storage/persistent-volumes#access-modes-1",
@@ -1169,7 +1206,7 @@
           "x-kubernetes-validations": [
             {
               "message": "existing workspaces belong to AgentInstance, not a reusable definition",
-              "rule": "!has(self.existingClaimRef)"
+              "rule": "!has(self.existingClaimRef) \u0026\u0026 !has(self.persistence)"
             },
             {
               "message": "select exactly one of volumeClaimTemplate or existingClaimRef",
@@ -1178,6 +1215,10 @@
             {
               "message": "exclusive requires existingClaimRef",
               "rule": "!has(self.exclusive) || !self.exclusive || has(self.existingClaimRef)"
+            },
+            {
+              "message": "persistence requires volumeClaimTemplate",
+              "rule": "!has(self.persistence) || has(self.volumeClaimTemplate)"
             }
           ]
         }
@@ -1268,6 +1309,51 @@
         "observedGeneration": {
           "format": "int64",
           "type": "integer"
+        },
+        "prewarming": {
+          "description": "Prewarming pins the proactive selection before creating shared capacity.",
+          "properties": {
+            "configurationRevision": {
+              "type": "string"
+            },
+            "desiredReplicas": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "observedGeneration": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "poolName": {
+              "type": "string"
+            },
+            "readyReplicas": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "requestedReplicas": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "revision": {
+              "type": "string"
+            },
+            "templateName": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "desiredReplicas",
+            "observedGeneration",
+            "readyReplicas",
+            "requestedReplicas",
+            "revision"
+          ],
+          "type": "object"
+        },
+        "standaloneRevisions": {
+          "description": "StandaloneRevisions is set before publishing revisions in a persistent Group.",
+          "type": "boolean"
         },
         "templateName": {
           "type": "string"

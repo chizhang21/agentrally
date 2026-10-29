@@ -1,4 +1,5 @@
 {
+  "description": "ClusterCapabilities is the cluster-scoped discovery report named cluster.\nSpec contains administrator input; status contains controller-owned observations.",
   "properties": {
     "apiVersion": {
       "description": "APIVersion defines the versioned schema of this representation of an object.\nServers should convert recognized schemas to the latest internal value, and\nmay reject unrecognized values.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
@@ -12,6 +13,7 @@
       "type": "object"
     },
     "spec": {
+      "description": "Spec supplies optional classification overrides for existing native classes.",
       "properties": {
         "runtimeMappings": {
           "description": "RuntimeMappings apply only to the named classes. Missing classes are not invented.",
@@ -23,18 +25,21 @@
                   "Container",
                   "UserSpaceKernel",
                   "VirtualMachine",
-                  "WebAssembly"
+                  "WebAssembly",
+                  "Unknown"
                 ],
                 "type": "string"
               },
               "family": {
+                "maxLength": 128,
                 "minLength": 1,
                 "type": "string"
               },
               "imageContract": {
                 "enum": [
                   "LinuxOCI",
-                  "WasmWASI"
+                  "WasmWASI",
+                  "Unknown"
                 ],
                 "type": "string"
               },
@@ -52,8 +57,8 @@
             "type": "object",
             "x-kubernetes-validations": [
               {
-                "message": "WebAssembly requires WasmWASI; other categories require LinuxOCI",
-                "rule": "(self.category == 'WebAssembly') == (self.imageContract == 'WasmWASI')"
+                "message": "Known WebAssembly contracts require WasmWASI; known non-WebAssembly contracts require LinuxOCI",
+                "rule": "self.category == 'Unknown' || self.imageContract == 'Unknown' || ((self.category == 'WebAssembly') == (self.imageContract == 'WasmWASI'))"
               }
             ]
           },
@@ -65,6 +70,7 @@
           "x-kubernetes-list-type": "map"
         },
         "storageMappings": {
+          "description": "StorageMappings classifies named StorageClasses without changing their\nprovisioning behavior or proving that a volume can be mounted.",
           "items": {
             "properties": {
               "storageClassName": {
@@ -72,11 +78,10 @@
                 "type": "string"
               },
               "type": {
-                "description": "Type describes the backend; Block does not mean PVC volumeMode: Block.",
+                "description": "Type declares the intended Kubernetes volume interface for this class.\nIt does not change PVC volumeMode or native driver support.",
                 "enum": [
-                  "NFS",
+                  "Filesystem",
                   "Block",
-                  "Local",
                   "Unknown"
                 ],
                 "type": "string"
@@ -99,12 +104,116 @@
       "type": "object"
     },
     "status": {
+      "description": "Status publishes capability summaries, native inventories and discovery freshness.",
       "properties": {
+        "capabilities": {
+          "description": "Capabilities is the entry point for reading user-facing configuration families.\nIt is derived from the inventories below; consult the corresponding section\ncondition and lastSuccessAt before relying on its evidence.",
+          "items": {
+            "description": "CapabilityObservation groups configuration evidence into user-facing concepts.\nObserved means at least one reference has positive configuration evidence.\nIt does not attest execution, storage I/O or traffic enforcement.",
+            "properties": {
+              "category": {
+                "enum": [
+                  "Isolation",
+                  "Storage",
+                  "Networking"
+                ],
+                "type": "string"
+              },
+              "description": {
+                "description": "Description explains the capability and limits of its configuration evidence.",
+                "type": "string"
+              },
+              "displayName": {
+                "description": "DisplayName is the human-readable capability label.",
+                "type": "string"
+              },
+              "name": {
+                "description": "Name is the capability identifier used for programmatic selection.",
+                "type": "string"
+              },
+              "resources": {
+                "description": "Resources identifies native choices and retains each choice's uncertainty.",
+                "items": {
+                  "description": "CapabilityReference links a user-facing capability to its native evidence.",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "namespace": {
+                      "description": "Namespace is empty for cluster-scoped resources.",
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "enum": [
+                        "NativeAPI",
+                        "BuiltInCatalog",
+                        "AdministratorDeclared",
+                        "RuntimeClassDeclared",
+                        "InstallerMetadata"
+                      ],
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "Observed",
+                        "Unknown",
+                        "Unsupported"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "name",
+                    "namespace",
+                    "status"
+                  ],
+                  "type": "object"
+                },
+                "type": "array",
+                "x-kubernetes-list-map-keys": [
+                  "kind",
+                  "namespace",
+                  "name"
+                ],
+                "x-kubernetes-list-type": "map"
+              },
+              "status": {
+                "description": "Status is Observed when at least one resource has positive configuration\nevidence. Unknown does not mean the capability is unavailable.",
+                "enum": [
+                  "Observed",
+                  "Unknown"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "category",
+              "description",
+              "displayName",
+              "name",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array",
+          "x-kubernetes-list-map-keys": [
+            "name"
+          ],
+          "x-kubernetes-list-type": "map"
+        },
         "catalogRevision": {
           "description": "CatalogRevision identifies the embedded classification rules.",
           "type": "string"
         },
         "conditions": {
+          "description": "Conditions reports whether each discovery section read its inputs successfully.\nA successful scan does not establish that the discovered capability works.",
           "items": {
             "description": "Condition contains details for one aspect of the current state of this API Resource.",
             "properties": {
@@ -163,10 +272,15 @@
           "x-kubernetes-list-type": "map"
         },
         "csiDriverDetails": {
+          "description": "CSIDriverDetails retains native driver declarations and node registration counts.",
           "items": {
             "description": "CSIDriverObservation reports native driver behavior and node registration.\nRegistration is not proof of current driver health, I/O or optional CSI RPCs.",
             "properties": {
               "attachRequired": {
+                "type": "boolean"
+              },
+              "declared": {
+                "description": "Declared distinguishes a CSIDriver object from node-only registration.",
                 "type": "boolean"
               },
               "fsGroupPolicy": {
@@ -210,6 +324,7 @@
           "x-kubernetes-list-type": "map"
         },
         "csiDrivers": {
+          "description": "CSIDrivers contains driver names declared by CSIDriver or registered by CSINode.",
           "items": {
             "type": "string"
           },
@@ -217,7 +332,7 @@
           "x-kubernetes-list-type": "set"
         },
         "defaultRuntime": {
-          "description": "RuntimeObservation is configuration evidence, not a successful runtime probe.",
+          "description": "DefaultRuntime describes the node default without inferring its executor.",
           "properties": {
             "category": {
               "type": "string"
@@ -229,8 +344,96 @@
             "family": {
               "type": "string"
             },
+            "features": {
+              "description": "Features counts node reports across the same scheduling candidates.",
+              "properties": {
+                "recursiveReadOnlyMounts": {
+                  "description": "RuntimeFeatureObservation retains coverage instead of implying uniform support.\nReported false may include unavailable CRI feature introspection.",
+                  "properties": {
+                    "reportedSupportedNodes": {
+                      "format": "int32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reportedUnsupportedNodes": {
+                      "format": "int32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "unknownNodes": {
+                      "format": "int32",
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "reportedSupportedNodes",
+                    "reportedUnsupportedNodes",
+                    "unknownNodes"
+                  ],
+                  "type": "object"
+                },
+                "userNamespaces": {
+                  "description": "RuntimeFeatureObservation retains coverage instead of implying uniform support.\nReported false may include unavailable CRI feature introspection.",
+                  "properties": {
+                    "reportedSupportedNodes": {
+                      "format": "int32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reportedUnsupportedNodes": {
+                      "format": "int32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "unknownNodes": {
+                      "format": "int32",
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "reportedSupportedNodes",
+                    "reportedUnsupportedNodes",
+                    "unknownNodes"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "recursiveReadOnlyMounts",
+                "userNamespaces"
+              ],
+              "type": "object"
+            },
             "handler": {
               "type": "string"
+            },
+            "handlerEvidence": {
+              "description": "HandlerEvidence covers the existing scheduling candidates, not Pod startup.\nMissing node inventory is unknown rather than evidence of no support.",
+              "properties": {
+                "missingFromReportedInventoryNodes": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "noInventoryNodes": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "reportedNodes": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "missingFromReportedInventoryNodes",
+                "noInventoryNodes",
+                "reportedNodes"
+              ],
+              "type": "object"
             },
             "imageContract": {
               "type": "string"
@@ -312,7 +515,9 @@
               "enum": [
                 "NativeAPI",
                 "BuiltInCatalog",
-                "AdministratorDeclared"
+                "AdministratorDeclared",
+                "RuntimeClassDeclared",
+                "InstallerMetadata"
               ],
               "type": "string"
             },
@@ -334,7 +539,64 @@
           ],
           "type": "object"
         },
+        "extendedResources": {
+          "description": "ExtendedResources inventories node-advertised resources such as GPUs, with\nRuntimeDiscoveryReady freshness. Totals are not current free capacity and\ndo not establish compatibility with a selected RuntimeClass.",
+          "items": {
+            "description": "NodeResourceObservation aggregates a native extended resource across non-terminating\nnodes. Resource names are retained without inferring device type or runtime support.",
+            "properties": {
+              "allocatable": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "Allocatable sums reported allocatable, including allocated resources and reports\nfrom unready or unschedulable nodes. It is not current free capacity.\nMissing values contribute zero; capacity is not used as a fallback.",
+                "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+                "x-kubernetes-int-or-string": true
+              },
+              "capacity": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "Capacity sums reported capacity; missing values contribute zero.",
+                "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+                "x-kubernetes-int-or-string": true
+              },
+              "name": {
+                "description": "ResourceName is the name identifying various resources in a ResourceList.",
+                "type": "string"
+              },
+              "nodes": {
+                "description": "Nodes counts reports in capacity or allocatable, including zero quantities.",
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "allocatable",
+              "capacity",
+              "name",
+              "nodes"
+            ],
+            "type": "object"
+          },
+          "type": "array",
+          "x-kubernetes-list-map-keys": [
+            "name"
+          ],
+          "x-kubernetes-list-type": "map"
+        },
         "networkPolicy": {
+          "description": "NetworkPolicy reports recognized provider configuration, not tested traffic enforcement.",
           "properties": {
             "enforcementVerified": {
               "description": "EnforcementVerified remains false; discovery does not run traffic probes.",
@@ -407,6 +669,7 @@
           "type": "object"
         },
         "nodeRuntimes": {
+          "description": "NodeRuntimes lists reported CRI implementations and versions, not isolation types.",
           "items": {
             "description": "NodeRuntimeObservation reports kubelet CRI versions without inferring executors.",
             "properties": {
@@ -441,10 +704,134 @@
           "type": "string"
         },
         "observedGeneration": {
+          "description": "ObservedGeneration identifies the spec generation processed by discovery.",
           "format": "int64",
           "type": "integer"
         },
+        "platforms": {
+          "description": "Platforms groups node-reported OS/CPU architecture, with RuntimeDiscoveryReady\nfreshness. It does not establish scheduling eligibility or image compatibility.",
+          "items": {
+            "description": "NodePlatformObservation groups non-terminating nodes by their reported platform.\nCounts include unready and unschedulable nodes, without asserting image compatibility.",
+            "properties": {
+              "architecture": {
+                "description": "Architecture is status.nodeInfo.architecture; empty means unreported.",
+                "type": "string"
+              },
+              "nodes": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "os": {
+                "description": "OS is status.nodeInfo.operatingSystem; empty means unreported.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "architecture",
+              "nodes",
+              "os"
+            ],
+            "type": "object"
+          },
+          "type": "array",
+          "x-kubernetes-list-map-keys": [
+            "os",
+            "architecture"
+          ],
+          "x-kubernetes-list-type": "map"
+        },
+        "runtimeHandlers": {
+          "description": "RuntimeHandlers includes node-reported configurations without inventing classes.",
+          "items": {
+            "description": "NodeRuntimeHandlerObservation inventories reports from non-terminating nodes.\nA handler may have no RuntimeClass and therefore not be selectable by a Pod.",
+            "properties": {
+              "features": {
+                "properties": {
+                  "recursiveReadOnlyMounts": {
+                    "description": "RuntimeFeatureObservation retains coverage instead of implying uniform support.\nReported false may include unavailable CRI feature introspection.",
+                    "properties": {
+                      "reportedSupportedNodes": {
+                        "format": "int32",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "reportedUnsupportedNodes": {
+                        "format": "int32",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "unknownNodes": {
+                        "format": "int32",
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "reportedSupportedNodes",
+                      "reportedUnsupportedNodes",
+                      "unknownNodes"
+                    ],
+                    "type": "object"
+                  },
+                  "userNamespaces": {
+                    "description": "RuntimeFeatureObservation retains coverage instead of implying uniform support.\nReported false may include unavailable CRI feature introspection.",
+                    "properties": {
+                      "reportedSupportedNodes": {
+                        "format": "int32",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "reportedUnsupportedNodes": {
+                        "format": "int32",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "unknownNodes": {
+                        "format": "int32",
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "reportedSupportedNodes",
+                      "reportedUnsupportedNodes",
+                      "unknownNodes"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "recursiveReadOnlyMounts",
+                  "userNamespaces"
+                ],
+                "type": "object"
+              },
+              "name": {
+                "description": "Name is empty for the default handler, whose executor remains unidentified.",
+                "type": "string"
+              },
+              "reportedNodes": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "features",
+              "name",
+              "reportedNodes"
+            ],
+            "type": "object"
+          },
+          "type": "array",
+          "x-kubernetes-list-map-keys": [
+            "name"
+          ],
+          "x-kubernetes-list-type": "map"
+        },
         "runtimes": {
+          "description": "Runtimes inventories selectable RuntimeClasses and their configuration evidence.",
           "items": {
             "description": "RuntimeObservation is configuration evidence, not a successful runtime probe.",
             "properties": {
@@ -458,8 +845,96 @@
               "family": {
                 "type": "string"
               },
+              "features": {
+                "description": "Features counts node reports across the same scheduling candidates.",
+                "properties": {
+                  "recursiveReadOnlyMounts": {
+                    "description": "RuntimeFeatureObservation retains coverage instead of implying uniform support.\nReported false may include unavailable CRI feature introspection.",
+                    "properties": {
+                      "reportedSupportedNodes": {
+                        "format": "int32",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "reportedUnsupportedNodes": {
+                        "format": "int32",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "unknownNodes": {
+                        "format": "int32",
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "reportedSupportedNodes",
+                      "reportedUnsupportedNodes",
+                      "unknownNodes"
+                    ],
+                    "type": "object"
+                  },
+                  "userNamespaces": {
+                    "description": "RuntimeFeatureObservation retains coverage instead of implying uniform support.\nReported false may include unavailable CRI feature introspection.",
+                    "properties": {
+                      "reportedSupportedNodes": {
+                        "format": "int32",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "reportedUnsupportedNodes": {
+                        "format": "int32",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "unknownNodes": {
+                        "format": "int32",
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "reportedSupportedNodes",
+                      "reportedUnsupportedNodes",
+                      "unknownNodes"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "recursiveReadOnlyMounts",
+                  "userNamespaces"
+                ],
+                "type": "object"
+              },
               "handler": {
                 "type": "string"
+              },
+              "handlerEvidence": {
+                "description": "HandlerEvidence covers the existing scheduling candidates, not Pod startup.\nMissing node inventory is unknown rather than evidence of no support.",
+                "properties": {
+                  "missingFromReportedInventoryNodes": {
+                    "format": "int32",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "noInventoryNodes": {
+                    "format": "int32",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "reportedNodes": {
+                    "format": "int32",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "missingFromReportedInventoryNodes",
+                  "noInventoryNodes",
+                  "reportedNodes"
+                ],
+                "type": "object"
               },
               "imageContract": {
                 "type": "string"
@@ -541,7 +1016,9 @@
                 "enum": [
                   "NativeAPI",
                   "BuiltInCatalog",
-                  "AdministratorDeclared"
+                  "AdministratorDeclared",
+                  "RuntimeClassDeclared",
+                  "InstallerMetadata"
                 ],
                 "type": "string"
               },
@@ -570,6 +1047,7 @@
           "x-kubernetes-list-type": "map"
         },
         "sections": {
+          "description": "Sections records successful and attempted API audits independently per domain.",
           "items": {
             "properties": {
               "lastAttemptAt": {
@@ -598,57 +1076,8 @@
           ],
           "x-kubernetes-list-type": "map"
         },
-        "snapshots": {
-          "description": "SnapshotObservation reports VolumeSnapshotClass API availability, not backend\nsnapshot creation or restore success. Pre-provisioned snapshots may have no class.",
-          "properties": {
-            "classAPIStatus": {
-              "enum": [
-                "Available",
-                "Unavailable",
-                "Unknown"
-              ],
-              "type": "string"
-            },
-            "classes": {
-              "items": {
-                "properties": {
-                  "default": {
-                    "type": "boolean"
-                  },
-                  "deletionPolicy": {
-                    "type": "string"
-                  },
-                  "driver": {
-                    "type": "string"
-                  },
-                  "name": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "default",
-                  "deletionPolicy",
-                  "driver",
-                  "name"
-                ],
-                "type": "object"
-              },
-              "type": "array",
-              "x-kubernetes-list-map-keys": [
-                "name"
-              ],
-              "x-kubernetes-list-type": "map"
-            },
-            "reason": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "classAPIStatus"
-          ],
-          "type": "object"
-        },
         "storageClasses": {
+          "description": "StorageClasses inventories provisioning choices and their classification evidence.\nUnknown evidence is not a negative storage availability result.",
           "items": {
             "properties": {
               "allowVolumeExpansion": {
@@ -692,10 +1121,19 @@
                 },
                 "type": "array"
               },
+              "csiDriver": {
+                "description": "CSIDriver identifies the node driver, which may differ from an aggregate\nprovisioner. Empty for non-CSI or unrecognized driver selection.",
+                "type": "string"
+              },
               "default": {
                 "type": "boolean"
               },
+              "driverDeclared": {
+                "description": "DriverDeclared reports a CSIDriver object; it is not node registration.",
+                "type": "boolean"
+              },
               "driverRegistered": {
+                "description": "DriverRegistered requires a non-terminating CSINode registration.",
                 "type": "boolean"
               },
               "name": {
@@ -707,9 +1145,6 @@
               "reason": {
                 "type": "string"
               },
-              "reclaimPolicy": {
-                "type": "string"
-              },
               "rule": {
                 "type": "string"
               },
@@ -717,6 +1152,7 @@
                 "type": "string"
               },
               "status": {
+                "description": "Status reports native driver registration or recognized non-CSI configuration,\nindependently of Type. Observed does not establish driver health or volume I/O.",
                 "enum": [
                   "Observed",
                   "Unknown"
@@ -724,16 +1160,12 @@
                 "type": "string"
               },
               "type": {
+                "description": "Type classifies a known Kubernetes volume interface, not its backing store.\nCatalog entries and CSI filesystem parameters describe directory mounts;\nthe same class may also support raw Block volumes. Actual use follows the\nPVC's volumeMode. Unknown type can coexist with Observed registration.",
                 "enum": [
-                  "NFS",
+                  "Filesystem",
                   "Block",
-                  "Local",
                   "Unknown"
                 ],
-                "type": "string"
-              },
-              "volumeBindingMode": {
-                "description": "VolumeBindingMode indicates how PersistentVolumeClaims should be bound.",
                 "type": "string"
               }
             },

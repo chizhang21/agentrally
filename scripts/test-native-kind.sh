@@ -29,8 +29,10 @@ cleanup() {
 trap cleanup EXIT
 runtime_image=${AGENTRALLY_E2E_RUNTIME_IMAGE:-agentrally-envd:dev}
 operator_image=${AGENTRALLY_OPERATOR_IMAGE:-agentrally-operator:dev}
-if [[ -z "${AGENTRALLY_OPERATOR_IMAGE:-}" ]]; then docker build -t "$operator_image" "$AGENTRALLY_OPERATOR_DIR"; fi
+if [[ -z "${AGENTRALLY_OPERATOR_IMAGE:-}" ]]; then docker build -f "$AGENTRALLY_OPERATOR_DIR/Containerfile" -t "$operator_image" "$AGENTRALLY_OPERATOR_DIR"; fi
 for image in "$runtime_image"; do docker image inspect "$image" >/dev/null; done
+# CRDs are installed after control-plane startup. Recount quotas promptly once
+# discovery learns them; keep real quota admission and readiness checks enabled.
 cat > "$work/kind.yaml" <<'YAML'
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -42,6 +44,11 @@ nodes:
   - |
     kind: KubeletConfiguration
     podPidsLimit: 512
+  - |
+    kind: ClusterConfiguration
+    controllerManager:
+      extraArgs:
+        resource-quota-sync-period: "10s"
 YAML
 created=true
 "$kind" create cluster --name "$cluster" --image 'kindest/node:v1.34.0@sha256:7416a61b42b1662ca6ca89f02028ac133a309a2a30ba309614e8ec94d976dc5a' --kubeconfig "$KUBECONFIG" --config "$work/kind.yaml"

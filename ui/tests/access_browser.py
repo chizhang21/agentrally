@@ -118,14 +118,14 @@ def main():
             page.get_by_role('heading', name='OIDC installation settings').wait_for()
             assert 'Single sign-on is disabled' in page.locator('#content').inner_text()
             assert 'backend.auth.oidc.existingSecret' in page.locator('#content').inner_text()
-            assert page.locator('#admin-nav [aria-current]').get_attribute('href') == '/authentication'
+            assert page.locator('#admin-nav [aria-current]').get_attribute('href') == '/settings'
             settings['oidc'] = True
             page.reload()
             page.get_by_text('Company SSO', exact=True).wait_for()
             page.screenshot(path=str(output / 'authentication.png'), full_page=True)
             page.goto(base + '/tool-gateways')
             page.locator('.tool-directory').get_by_role('link', name='Configure tool access').wait_for()
-            assert page.locator('#integration-nav [aria-current]').get_attribute('href') == '/tool-gateways'
+            assert page.locator('#platform-nav [aria-current]').get_attribute('href') == '/tool-gateways'
             page.goto(base + '/sdk-access')
             page.locator('[data-action=sdk-create]').click()
             assert page.locator('textarea').count() == 0

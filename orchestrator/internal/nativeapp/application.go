@@ -68,6 +68,17 @@ func Namespace(ctx context.Context, client dynamic.Interface, group *unstructure
 	if obj.GetDeletionTimestamp() != nil {
 		return nil, ErrNotReady
 	}
+	persistent, _, _ := unstructured.NestedBool(group.Object, "spec", "persistentWorkspaces")
+	if persistent {
+		uid, _, _ := unstructured.NestedString(group.Object, "status", "namespaceUID")
+		if uid == "" {
+			return nil, ErrNotReady
+		}
+		if uid != string(obj.GetUID()) || len(obj.GetOwnerReferences()) != 0 {
+			return nil, ErrIdentity
+		}
+		return obj, nil
+	}
 	for _, owner := range obj.GetOwnerReferences() {
 		if owner.UID == group.GetUID() && owner.Name == group.GetName() && owner.Kind == "AgentGroup" && owner.APIVersion == "arally.io/v1alpha1" && owner.Controller != nil && *owner.Controller {
 			return obj, nil

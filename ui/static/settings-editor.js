@@ -205,7 +205,7 @@ export class DefinitionSettingsEditor {
             external && editing ? "disabled" : "",
           ),
       ) +
-      `<fieldset id="settings-builtin"><legend>${escape(t("Container settings"))}</legend>${field("image", "Image", values.image, "required")}${row(select("runtimeClassName", "RuntimeClass", runtimes, values.runtimeClassName), select("imagePullPolicy", "Image pull policy", [["", t("Use image default")], ...["Always", "IfNotPresent", "Never"].map((value) => [value, value])], values.imagePullPolicy))}` +
+      `<fieldset id="settings-builtin"><legend>${escape(t("Container settings"))}</legend>${field("image", "Image", values.image, "required")}${more("Runtime options", row(select("runtimeClassName", "RuntimeClass", runtimes, values.runtimeClassName), select("imagePullPolicy", "Image pull policy", [["", t("Use image default")], ...["Always", "IfNotPresent", "Never"].map((value) => [value, value])], values.imagePullPolicy)))}` +
       more(
         "Compute resources",
         `<p class="field-help">${escape(t("CPU: 250m or 1. Memory: 256Mi or 1Gi. Leave blank to use cluster defaults."))}</p>${row(field("requestCPU", "CPU request", values.requestCPU, 'placeholder="250m"'), field("requestMemory", "Memory request", values.requestMemory, 'placeholder="256Mi"'))}${row(field("limitCPU", "CPU limit", values.limitCPU, 'placeholder="1"'), field("limitMemory", "Memory limit", values.limitMemory, 'placeholder="1Gi"'))}`,
@@ -215,6 +215,23 @@ export class DefinitionSettingsEditor {
         `<p class="field-help">${escape(t("Each row is one program or argument. Spaces are preserved; no shell parsing is applied."))}</p><h3>${escape(t("Command"))}</h3><div id="settings-command"></div><h3>${escape(t("Arguments"))}</h3><div id="settings-args"></div>`,
       ) +
       more("Network ports", '<div id="settings-ports"></div>') +
+      more(
+        "Readiness check",
+        select(
+          "probeKind",
+          "Readiness check",
+          [
+            ["none", t("None")],
+            ["http", "HTTP"],
+            ["tcp", "TCP"],
+            ...(values.probeKind === "keep"
+              ? [["keep", t("Keep existing check")]]
+              : []),
+          ],
+          values.probeKind,
+        ) +
+          `<fieldset id="settings-probe-fields">${field("probePort", "Readiness port", values.probePort)}${field("probePath", "Readiness path", values.probePath)}</fieldset>`,
+      ) +
       more(
         "Environment variables",
         '<div id="settings-environment"></div>',
@@ -229,6 +246,21 @@ export class DefinitionSettingsEditor {
           !!values.workspaceEnabled,
         ) +
           `<p class="field-help">${escape(t("A private PVC is created for each Agent sandbox. No existing PVC is required."))}</p><fieldset id="settings-workspace"><legend>${escape(t("Workspace storage and mount"))}</legend>${row(field("workspaceSize", "Workspace size", values.workspaceSize, 'required placeholder="10Gi"'), select("workspaceStorageClass", "StorageClass", storageClasses, values.workspaceStorageClass))}${select("workspaceAccessModes", "PVC access mode", accessModes, values.workspaceAccessModes)}${field("mountPath", "Container mount path", values.mountPath, 'required placeholder="/workspace"')}${checkbox("readOnly", "Mount read only", !!values.readOnly)}</fieldset><div id="settings-storage-preview" class="storage-preview" role="region" aria-label="${escape(t("Mount preview"))}"></div>`,
+      ) +
+      more(
+        "Prewarming",
+        field(
+          "prewarmReplicas",
+          "Requested warm Agents",
+          values.prewarmReplicas,
+          'type="number" min="0" max="2147483647"',
+        ) +
+          notice(
+            t(
+              "Warm Agents consume resources and may use credentials before assignment. Use only stateless applications with a readiness check and no PVC workspace. Group limits cap the requested capacity.",
+            ),
+          ),
+        !!values.prewarmReplicas,
       ) +
       more(
         "Model provider",
@@ -261,6 +293,7 @@ export class DefinitionSettingsEditor {
       this.node("environment"),
       inventory.secrets,
       external ? undefined : spec,
+      inventory.createSecret,
     );
     this.updateKeys(values.secretKey);
     host.addEventListener("change", (event) => {
@@ -288,12 +321,18 @@ export class DefinitionSettingsEditor {
       external: this.node("template").value === "external",
       workspace: this.node("workspaceEnabled").checked,
       model: this.node("modelEnabled").checked,
+      "probe-fields": ["http", "tcp"].includes(this.node("probeKind").value),
     };
     for (const [name, value] of Object.entries(enabled)) {
       const section = this.node(name === "model" ? "model-fields" : name);
       section.disabled = !value;
       section.hidden = !value;
     }
+    const httpProbe = this.node("probeKind").value === "http";
+    this.node("probePath").hidden = !httpProbe;
+    this.node("probePath").disabled = !httpProbe;
+    this.host.querySelector('label[for="settings-probePath"]').hidden =
+      !httpProbe;
     this.updateStoragePreview();
   }
   updateStoragePreview() {
@@ -409,6 +448,29 @@ export class GroupSettingsEditor {
           ),
       ) +
       more(
+        "Prewarming",
+        row(
+          field(
+            "prewarmReplicas",
+            "Warm capacity per pool",
+            values.prewarmReplicas,
+            'type="number" min="0" max="2147483647"',
+          ),
+          field(
+            "prewarmBudget",
+            "Total warm capacity limit",
+            values.prewarmBudget,
+            'type="number" min="0" max="2147483647"',
+          ),
+        ) +
+          notice(
+            t(
+              "Warm capacity consumes cluster resources. Zero disables preparation; leave the total limit blank for no shared cap.",
+            ),
+          ),
+        !!values.prewarmReplicas,
+      ) +
+      more(
         "Shared HTTP access",
         checkbox(
           "httpEnabled",
@@ -447,6 +509,7 @@ export class InstanceSettingsEditor {
     this.inventory = inventory;
     this.resource = resource;
     const values = instanceValues(resource?.spec);
+    this.persistent = !!resource?.spec.workspace?.persistence;
     const definitions = choices(
       inventory.definitions.map((x) => x.resource.metadata.name),
       values.definitionName,
@@ -478,17 +541,20 @@ export class InstanceSettingsEditor {
             "AgentDefinition",
             definitions,
             values.definitionName,
-            "required",
+            resource?.status?.definition || this.persistent
+              ? "disabled"
+              : "required",
           ) +
           select(
             "revision",
             "Published revision (optional)",
             this.revisionOptions(values.definitionName),
             values.revision,
+            resource?.status?.definition || this.persistent ? "disabled" : "",
           ) +
           notice(
             t(
-              "An instance pins a published definition revision. Definition updates apply on explicit restart when no revision is selected.",
+              "An Agent pins its template revision on first allocation. Restart keeps that revision. Use Upgrade to select a newer revision.",
             ),
           ) +
           (resource
@@ -503,10 +569,13 @@ export class InstanceSettingsEditor {
           [
             ["inherit", t("Use definition default")],
             ["private", t("Automatic private PVC")],
+            ...((!resource && inventory.persistentWorkspaces) || this.persistent
+              ? [["persistent", t("Retained workspace (preview)")]]
+              : []),
             ["existing", t("Existing PVC (retained)")],
           ],
           values.workspaceSource,
-          resource?.status?.workspace ? "disabled" : "",
+          resource?.status?.workspace || this.persistent ? "disabled" : "",
         ) +
           `<p class="field-help">${escape(t("Only the selected directory is persistent. Match the mount path to where your Agent saves its files."))}</p>` +
           `<fieldset id="settings-existing"><legend>${escape(t("Existing PVC (retained)"))}</legend>${select("existingClaimName", "Workspace PVC", pvcs, values.existingClaimName, resource?.status?.workspace ? "disabled" : "")}</fieldset><fieldset id="settings-private"><legend>${escape(t("Private workspace"))}</legend>${field("workspaceSize", "Workspace size", values.workspaceSize, 'required placeholder="10Gi"')}${select("workspaceStorageClass", "StorageClass", storage, values.workspaceStorageClass)}${select(
@@ -516,6 +585,10 @@ export class InstanceSettingsEditor {
             values.workspaceAccessModes,
           )}</fieldset><fieldset id="settings-mount"><legend>${escape(t("Workspace storage and mount"))}</legend>${field("mountPath", "Container mount path", values.mountPath, 'required placeholder="/workspace"')}${checkbox("readOnly", "Mount read only", !!values.readOnly)}</fieldset><div id="settings-storage-preview" class="storage-preview" role="region" aria-label="${escape(t("Mount preview"))}"></div>`,
       );
+    this.node("storage-preview").insertAdjacentHTML(
+      "beforebegin",
+      `<fieldset id="settings-retention">${field("retentionSeconds", "Requested retention (seconds)", values.retentionSeconds, 'type="number" min="0" max="31536000" required')}${notice(t("Persistence is chosen at creation and cannot change. Recovery and automatic cleanup are unavailable; retention does not start a countdown."), "warn")}</fieldset>`,
+    );
     host.addEventListener("change", (event) => {
       if (event.target.name === "definitionName")
         this.node("revision").innerHTML = options(
@@ -560,10 +633,16 @@ export class InstanceSettingsEditor {
   updateSections() {
     const source = this.node("workspaceSource").value;
     for (const name of ["existing", "private", "mount"]) {
-      const enabled = name === "mount" ? source !== "inherit" : source === name;
-      this.node(name).disabled = !enabled;
+      const enabled =
+        name === "mount"
+          ? source !== "inherit"
+          : source === name || (name === "private" && source === "persistent");
+      this.node(name).disabled = !enabled || this.persistent;
       this.node(name).hidden = !enabled;
     }
+    this.node("retention").hidden = source !== "persistent";
+    this.node("retention").disabled =
+      source !== "persistent" || this.persistent;
     this.updateStoragePreview();
   }
   updateStoragePreview() {
@@ -584,7 +663,20 @@ export class InstanceSettingsEditor {
           revision,
           ...(source === "inherit"
             ? {}
-            : { workspace: workspacePreview(this, source) }),
+            : {
+                workspace: {
+                  ...workspacePreview(this, source),
+                  ...(source === "persistent"
+                    ? {
+                        persistence: {
+                          retentionSeconds: Number(
+                            this.node("retentionSeconds").value,
+                          ),
+                        },
+                      }
+                    : {}),
+                },
+              }),
         },
         status: sameSelection
           ? { definition: this.resource?.status?.definition }
@@ -597,7 +689,9 @@ export class InstanceSettingsEditor {
   get values() {
     return {
       workspaceSource: this.node("workspaceSource").value,
-      readOnly: this.node("readOnly").checked ? "on" : "",
+      ...(!this.persistent
+        ? { readOnly: this.node("readOnly").checked ? "on" : "" }
+        : {}),
       ...(this.node("createOnly")
         ? { createOnly: this.node("createOnly").checked ? "on" : "" }
         : {}),

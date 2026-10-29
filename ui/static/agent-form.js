@@ -38,6 +38,20 @@ export function definitionValues(spec = {}) {
     image: runtime.image || "",
     runtimeClassName: runtime.runtimeClassName || "",
     imagePullPolicy: runtime.imagePullPolicy || "",
+    prewarmReplicas: text(spec.prewarming?.replicas),
+    probeKind: runtime.readinessProbe?.httpGet
+      ? "http"
+      : runtime.readinessProbe?.tcpSocket
+        ? "tcp"
+        : runtime.readinessProbe
+          ? "keep"
+          : "none",
+    probePort: text(
+      runtime.readinessProbe?.httpGet?.port ||
+        runtime.readinessProbe?.tcpSocket?.port ||
+        8080,
+    ),
+    probePath: runtime.readinessProbe?.httpGet?.path || "/ready",
     command: structuredClone(runtime.command || []),
     args: structuredClone(runtime.args || []),
     ports: structuredClone(runtime.ports || []),
@@ -166,7 +180,61 @@ export function definitionSpec(form, group, original) {
     }
     spec.container = runtime;
   }
+  if (
+    ["probeKind", "probePort", "probePath"].some(changed) &&
+    source !== "external"
+  ) {
+    const kind = value("probeKind");
+    if (kind === "none") delete spec.container.readinessProbe;
+    else if (kind !== "keep") {
+      if (!["http", "tcp"].includes(kind))
+        throw new Error(t("Select a readiness check"));
+      const raw = text(value("probePort"));
+      const port = /^\d+$/.test(raw) ? Number(raw) : raw;
+      if (
+        typeof port === "number"
+          ? port < 1 || port > 65535
+          : port.length > 15 ||
+            !/^(?=.*[a-z])[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(port)
+      )
+        throw new Error(t("Enter a port number or named port"));
+      const probe = (spec.container.readinessProbe ||= {});
+      const action =
+        kind === "http"
+          ? { ...probe.httpGet, port, path: value("probePath") }
+          : { ...probe.tcpSocket, port };
+      if (kind === "http" && !action.path.startsWith("/"))
+        throw new Error(t("Readiness path must start with /"));
+      for (const key of ["httpGet", "tcpSocket", "exec", "grpc"])
+        delete probe[key];
+      probe[kind === "http" ? "httpGet" : "tcpSocket"] = action;
+    }
+  }
   applyPrivateWorkspace(spec, form, editing);
+  if (changed("prewarmReplicas")) {
+    if (value("prewarmReplicas") === "") delete spec.prewarming;
+    else {
+      const replicas = wholeNumber(value("prewarmReplicas"));
+      if (
+        replicas > 0 &&
+        (spec.workspace ||
+          (source !== "external" && !spec.container.readinessProbe))
+      )
+        throw new Error(
+          t("Prewarming requires a readiness check and no PVC workspace"),
+        );
+      spec.prewarming = { ...spec.prewarming, replicas };
+    }
+  }
+  if (
+    spec.prewarming?.replicas > 0 &&
+    ["workspaceEnabled", "probeKind", "template"].some(changed) &&
+    (spec.workspace ||
+      (source !== "external" && !spec.container.readinessProbe))
+  )
+    throw new Error(
+      t("Prewarming requires a readiness check and no PVC workspace"),
+    );
   if (
     ["modelEnabled", "baseURL", "model", "secretName", "secretKey"].some(
       changed,
@@ -307,6 +375,8 @@ export function groupValues(spec = {}) {
   const http = spec.interactionDefaults?.httpRoute;
   return {
     podSecurity: spec.podSecurity || "Restricted",
+    prewarmReplicas: text(spec.prewarming?.replicas),
+    prewarmBudget: text(spec.prewarming?.maxTotalReplicas),
     ...Object.fromEntries(
       Object.entries(quotaFields).map(([field, [resource]]) => [
         field,
@@ -325,6 +395,19 @@ export function groupSpec(form, original) {
   const initial = groupValues(original);
   const changed = (key) => own(form, key) && !same(form[key], initial[key]);
   const value = (key) => (own(form, key) ? form[key] : initial[key]);
+  if (["prewarmReplicas", "prewarmBudget"].some(changed)) {
+    if (value("prewarmReplicas") === "") delete spec.prewarming;
+    else {
+      spec.prewarming = {
+        ...spec.prewarming,
+        replicas: wholeNumber(value("prewarmReplicas")),
+      };
+      if (value("prewarmBudget") === "")
+        delete spec.prewarming.maxTotalReplicas;
+      else
+        spec.prewarming.maxTotalReplicas = wholeNumber(value("prewarmBudget"));
+    }
+  }
   if (changed("podSecurity")) {
     if (!["Restricted", "Baseline"].includes(form.podSecurity))
       throw new Error(t("Select a valid Pod security level"));
@@ -442,16 +525,9 @@ export function applyEnvironment(spec, rows) {
   const env = environmentVariables(rows);
   const reserved = new Set([
     ...(spec.modelProvider
-      ? [
-          "OPENAI_BASE_URL",
-          "AGENTRALLY_MODEL_NAME",
-          "ARALLY_MODEL_NAME",
-          "OPENAI_API_KEY",
-        ]
+      ? ["OPENAI_BASE_URL", "AGENTRALLY_MODEL_NAME", "OPENAI_API_KEY"]
       : []),
-    ...(spec.workspace
-      ? ["AGENTRALLY_WORKSPACE_PATH", "ARALLY_WORKSPACE_PATH"]
-      : []),
+    ...(spec.workspace ? ["AGENTRALLY_WORKSPACE_PATH"] : []),
   ]);
   if (env.some((item) => reserved.has(item.name)))
     throw new Error(
@@ -482,13 +558,18 @@ export function instanceValues(spec = {}) {
     ...workspace,
     definitionName: spec.definitionRef?.name || "",
     revision: spec.revision || "",
-    workspaceSource: spec.workspace?.existingClaimRef
-      ? "existing"
-      : spec.workspace
-        ? "private"
-        : "inherit",
+    workspaceSource: spec.workspace?.persistence
+      ? "persistent"
+      : spec.workspace?.existingClaimRef
+        ? "existing"
+        : spec.workspace
+          ? "private"
+          : "inherit",
     existingClaimName: spec.workspace?.existingClaimRef?.name || "",
     createOnly: "",
+    retentionSeconds: text(
+      spec.workspace?.persistence?.retentionSeconds ?? 86400,
+    ),
   };
 }
 export function instanceSpec(form, group, original) {
@@ -520,7 +601,19 @@ export function instanceSpec(form, group, original) {
     "workspaceAccessModes",
     "mountPath",
     "readOnly",
+    "retentionSeconds",
   ];
+  if (
+    original?.workspace?.persistence &&
+    (fields.some(changed) || changed("definitionName") || changed("revision"))
+  )
+    throw new Error(
+      t(
+        "Persistent workspace settings and the accepted template are immutable",
+      ),
+    );
+  if (original && !original.workspace?.persistence && source === "persistent")
+    throw new Error(t("Persistence must be selected when creating the Agent"));
   if (fields.some(changed)) {
     if (source === "inherit") delete spec.workspace;
     else if (source === "existing") {
@@ -533,7 +626,7 @@ export function instanceSpec(form, group, original) {
         readOnly: checked(value("readOnly")),
       };
       delete spec.workspace.volumeClaimTemplate;
-    } else if (source === "private") {
+    } else if (["private", "persistent"].includes(source)) {
       const originalWorkspace = structuredClone(spec.workspace);
       if (originalWorkspace) {
         delete originalWorkspace.existingClaimRef;
@@ -557,6 +650,10 @@ export function instanceSpec(form, group, original) {
         true,
       );
       spec.workspace = workspaceSpec.workspace;
+      if (source === "persistent")
+        spec.workspace.persistence = {
+          retentionSeconds: wholeNumber(value("retentionSeconds"), 31536000),
+        };
     } else throw new Error(t("Select a workspace source"));
     if (spec.workspace) {
       const path = spec.workspace.mountPath;
@@ -575,6 +672,29 @@ export function instanceSpec(form, group, original) {
     }
   }
   return spec;
+}
+function wholeNumber(value, max = 2147483647) {
+  if (!/^\d+$/.test(String(value)) || Number(value) > max)
+    throw new Error(
+      t("Enter a non-negative whole number within the allowed range"),
+    );
+  return Number(value);
+}
+
+export function upgradeSpec(resource, revision) {
+  if (resource.spec.workspace?.persistence)
+    throw new Error(
+      t(
+        "Persistent workspaces pin the initial template revision; upgrades are unavailable",
+      ),
+    );
+  if (!/^[a-f0-9]{64}$/.test(revision))
+    throw new Error(t("Revision must be a published 64-character hash"));
+  return {
+    ...structuredClone(resource.spec),
+    revision,
+    restartToken: crypto.randomUUID(),
+  };
 }
 export function instanceState(resource) {
   if (resource.metadata.deletionTimestamp) return "Deleting";

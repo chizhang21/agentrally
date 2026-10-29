@@ -160,13 +160,13 @@ export function renderPlatformInformation(config, authentication) {
       "Tool gateway",
       config?.toolGateway,
       "Connect MCP tools.",
-      "/tool-gateways",
+      config?.toolGateway?.enabled ? "/tool-gateways" : "",
     ) +
     integrationSummary(
       "SDK access",
       config?.e2b,
       "E2B-compatible SDK bindings and calling keys.",
-      "/sdk-access",
+      config?.e2b?.enabled ? "/sdk-access" : "",
     ) +
     integrationSummary(
       "Single sign-on (OIDC)",

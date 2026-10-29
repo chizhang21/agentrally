@@ -66,7 +66,7 @@ def main():
     suffix = secrets.token_hex(4)
     account = 'native-e2e-' + suffix
     group_name = 'native-e2e-' + suffix
-    ns = 'arally-' + group_name
+    ns = 'agentrally-' + group_name
     role = (ROOT / 'deploy/rbac/orchestrator.yaml').read_text().replace('agentrally-backend-client', account)
     subprocess.run(kube + ['-n', 'agentrally-system', 'apply', '-f', '-'], input=role, text=True, check=True,
                    stdout=subprocess.DEVNULL)
@@ -123,7 +123,16 @@ def main():
                     page.locator('[name=name]').fill(group_name)
                     page.locator('#submit').click(); page.locator('dialog').wait_for(state='hidden')
                     group = request('GET', gp)['resource']; owned_uid = group['metadata']['uid']
-                    wait('Group namespace ready', lambda: ready(request('GET', gp)['resource']))
+                    last_group_conditions = None
+                    def group_ready():
+                        nonlocal last_group_conditions
+                        current = request('GET', gp)['resource']
+                        conditions = current.get('status', {}).get('conditions', [])
+                        if conditions != last_group_conditions:
+                            print('Group conditions: ' + json.dumps(conditions), flush=True)
+                            last_group_conditions = conditions
+                        return ready(current)
+                    wait('Group namespace ready', group_ready)
                     assert request('GET', gp)['resource']['status']['namespace'] == ns
 
                     # Native resources are exercised below through the actual UI/API.
@@ -172,7 +181,7 @@ def main():
                     instance = wait('Private instance started', lambda: instance_ready(ip))
                     assert instance['status']['definition']['uid'] == definition['metadata']['uid']
                     assert instance['status']['definition']['revision'] == definition['status']['currentRevision']
-                    pvc_name = instance['status']['volumeClaims']['arally-workspace']
+                    pvc_name = instance['status']['volumeClaims']['agentrally-workspace']
                     pvc = kget('-n', ns, 'get', 'pvc', pvc_name)
                     assert pvc['status']['phase'] == 'Bound' and pvc['metadata']['ownerReferences']
 
@@ -190,10 +199,10 @@ def main():
                     assert kget('-n', ns, 'get', 'pvc', pvc_name)['metadata']['uid'] == pvc['metadata']['uid']
                     page.reload(); page.locator('[data-action=resume]').click()
                     instance = wait('Resume ready', lambda: instance_ready(ip))
-                    assert instance['status']['volumeClaims']['arally-workspace'] == pvc_name
+                    assert instance['status']['volumeClaims']['agentrally-workspace'] == pvc_name
                     assert kget('-n', ns, 'get', 'pvc', pvc_name)['metadata']['uid'] == pvc['metadata']['uid']
                     assert execution(instance, "from pathlib import Path; print(Path('/workspace/marker').read_text())").strip() == marker
-                    page.reload(); page.locator('[data-action=delete-instance]').click()
+                    page.reload(); page.locator('#more-actions > summary').click(); page.locator('[data-action=delete-instance]').click()
                     page.locator('#submit').click(); page.locator('dialog').wait_for(state='hidden')
                     wait('Private Instance/Pod/PVC cleanup', lambda: not kget('-n', ns, 'get', 'agentinstances,pods,pvc')['items'])
 
@@ -224,9 +233,16 @@ def main():
                     assert unchanged['status']['definition']['revision'] == old_pin and unchanged['status']['podUID'] == old_pod_uid
                     assert execution(unchanged, "import os; print(os.getenv('TEST_REVISION'))").strip() == 'v1'
                     page.goto(console + gui + '/instances/retained')
+                    page.locator('#more-actions > summary').click()
                     page.locator('[data-action=restart]').click(); page.locator('#submit').click()
                     page.locator('dialog').wait_for(state='hidden')
-                    instance = wait('Explicit restart selects latest revision', lambda: (lambda obj: obj if obj and obj['status']['definition']['revision'] == latest['status']['currentRevision'] and obj['status']['podUID'] != old_pod_uid else None)(instance_ready(ip)))
+                    instance = wait('Restart preserves accepted revision', lambda: (lambda obj: obj if obj and obj['status']['definition']['revision'] == old_pin and obj['status']['podUID'] != old_pod_uid else None)(instance_ready(ip)))
+                    assert execution(instance, "import os; print(os.getenv('TEST_REVISION'))").strip() == 'v1'
+                    old_pod_uid = instance['status']['podUID']
+                    page.reload(); page.locator('#more-actions > summary').click()
+                    page.locator('[data-action=upgrade]').click(); page.locator('#submit').click()
+                    page.locator('dialog').wait_for(state='hidden')
+                    instance = wait('Explicit upgrade selects latest revision', lambda: (lambda obj: obj if obj and obj['status']['definition']['revision'] == latest['status']['currentRevision'] and obj['status']['podUID'] != old_pod_uid else None)(instance_ready(ip)))
                     assert execution(instance, "import os; print(os.getenv('TEST_REVISION'))").strip() == 'v2'
                     assert execution(instance, "from pathlib import Path; print(Path('/workspace/marker').read_text())").strip() == marker
                     retained = kget('-n', ns, 'get', 'pvc', 'retained')
@@ -241,13 +257,14 @@ def main():
                     assert outsider.request.get(console + ip).status == 403
                     assert outsider.request.get(console + '/v1/clusters/kind/agent-groups').json()['items'] == []
                     outsider.close()
-                    page.reload(); page.locator('[data-action=delete-instance]').click()
+                    page.reload(); page.locator('#more-actions > summary').click(); page.locator('[data-action=delete-instance]').click()
                     page.locator('#submit').click(); page.locator('dialog').wait_for(state='hidden')
                     wait('External instance cleanup', lambda: not kget('-n', ns, 'get', 'agentinstances,pods')['items'])
                     retained = kget('-n', ns, 'get', 'pvc', 'retained')
                     assert retained['metadata']['uid'] == external['metadata']['uid'] and not retained['metadata'].get('ownerReferences')
                     command('-n', ns, 'delete', 'pvc', 'retained', '--wait=true', '--timeout=90s')
                     page.goto(console + gui + '/definitions/worker')
+                    page.locator('#more-actions > summary').click()
                     page.locator('[data-action=delete-definition]').click(); page.locator('#submit').click()
                     page.locator('dialog').wait_for(state='hidden')
                     wait('Definition cleanup', lambda: not kget('-n', ns, 'get', 'agentdefinitions')['items'])
@@ -257,7 +274,7 @@ def main():
                     assert not errors, errors
                     evidence = {'invalidModeRejected': True, 'createOnlyStart': True, 'staleRVRejected': True,
                                 'privatePVCWriteSuspendResume': True, 'privateCleanup': True,
-                                'definitionPinnedUntilRestart': True, 'externalPVCRestartKeepsDataAndUID': True,
+                                'restartPreservesRevision': True, 'definitionPinnedUntilUpgrade': True, 'externalPVCUpgradeKeepsDataAndUID': True,
                                 'externalPVCNeverAdoptedOrDeleted': True, 'unauthorizedAccountDenied': True,
                                 'browserErrors': errors, 'backendCannotReadPods': True}
                     # Leave a live execution behind as an interrupted workflow would.
@@ -273,6 +290,8 @@ def main():
                 except Exception:
                     # Preserve the original failure even if resource cleanup fails later.
                     traceback.print_exc()
+                    diagnostics = command('get', 'agentgroups,agentdefinitions,agentinstances,clustercapabilities', '-A', '-o', 'json', check=False)
+                    (output / 'native-resources.json').write_text(diagnostics.stdout)
                     page.screenshot(path=str(output / 'native-failure.png'), full_page=True)
                     raise
                 finally:

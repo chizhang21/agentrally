@@ -19,7 +19,11 @@ test("navigation identifies native details and connections without losing cluste
     ],
     ["/clusters/east/events", "/clusters"],
   ]) {
-    const model = navigationModel(parseRoute(path), { platformAdmin: true });
+    const model = navigationModel(
+      parseRoute(path),
+      { platformAdmin: true },
+      { toolGateway: { enabled: true } },
+    );
     const active = Object.values(model)
       .flat()
       .filter((item) => item.active);
@@ -41,16 +45,22 @@ test("navigation identifies native details and connections without losing cluste
   );
 });
 
-test("members retain integration visibility while user administration is restricted", () => {
+test("settings consolidate administration and disabled integrations stay out of navigation", () => {
   const model = navigationModel(parseRoute("/authentication"), {});
-  assert.equal(model.connections.length, 2);
+  assert.equal(model.platform.find((item) => item.active).url, "/settings");
+  assert.deepEqual(
+    model.platform.map((item) => item.url),
+    ["/clusters", "/settings"],
+  );
   assert.equal(
-    model.platform.some((item) => item.url === "/users"),
+    model.workspace.some((item) => item.url === "/tool-gateways"),
     false,
   );
   assert.equal(
-    model.platform.find((item) => item.active).url,
-    "/authentication",
+    Object.values(model)
+      .flat()
+      .some((item) => item.url === "/sdk-access"),
+    false,
   );
   assert.equal(parseRoute("/instances?cluster=../../west").kind, "unknown");
 });

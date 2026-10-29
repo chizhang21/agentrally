@@ -4,6 +4,7 @@ import {
   instanceSpec,
   instanceValues,
   instanceState,
+  upgradeSpec,
 } from "../static/agent-form.js";
 const original = () => ({
   agentGroupRef: { name: "team" },
@@ -58,7 +59,7 @@ test("instances reference definitions and configuration edits never change opera
   );
   assert.throws(
     () => instanceSpec({ definitionName: "" }, "team"),
-    /AgentDefinition/,
+    /Agent template/,
   );
 });
 test("private overrides preserve native PVC fields and external references have a separate source", () => {
@@ -163,4 +164,63 @@ test("unallocated suspended instances are not reported as previously paused exec
     observedGeneration: 3,
   });
   assert.equal(instanceState(instance), "Running");
+});
+
+test("retained workspace policy is creation-only and cannot be silently discarded or upgraded", () => {
+  const created = instanceSpec(
+    {
+      definitionName: "worker",
+      workspaceSource: "persistent",
+      workspaceSize: "5Gi",
+      retentionSeconds: "86400",
+    },
+    "team",
+  );
+  assert.deepEqual(created.workspace.persistence, { retentionSeconds: 86400 });
+  assert.deepEqual(
+    instanceSpec(instanceValues(created), "team", created),
+    created,
+  );
+  for (const change of [
+    { workspaceSource: "inherit" },
+    { workspaceSource: "existing", existingClaimName: "other" },
+    { mountPath: "/other" },
+    { retentionSeconds: "0" },
+    { revision: "b".repeat(64) },
+  ]) {
+    assert.throws(
+      () =>
+        instanceSpec(
+          { ...instanceValues(created), ...change },
+          "team",
+          created,
+        ),
+      /immutable/,
+    );
+  }
+  assert.throws(
+    () =>
+      instanceSpec(
+        { definitionName: "worker", workspaceSource: "persistent" },
+        "team",
+        { agentGroupRef: { name: "team" }, definitionRef: { name: "worker" } },
+      ),
+    /creating/,
+  );
+  assert.throws(
+    () => upgradeSpec({ spec: created }, "b".repeat(64)),
+    /upgrades are unavailable/,
+  );
+  const plain = {
+    spec: {
+      agentGroupRef: { name: "team" },
+      definitionRef: { name: "worker" },
+      operatingMode: "Suspended",
+    },
+  };
+  const upgraded = upgradeSpec(plain, "b".repeat(64));
+  assert.equal(upgraded.revision, "b".repeat(64));
+  assert.ok(upgraded.restartToken);
+  assert.equal(upgraded.operatingMode, "Suspended");
+  assert.equal(plain.spec.revision, undefined);
 });

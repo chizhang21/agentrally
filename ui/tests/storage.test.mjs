@@ -45,8 +45,8 @@ test("published defaults resolve storage without claiming allocation or mounting
   );
 });
 
-test("old and renamed Operator workspace keys both resolve reported PVCs", () => {
-  for (const key of ["arally-workspace", "agentrally-workspace"]) {
+test("Operator workspace observations resolve reported PVCs", () => {
+  for (const key of ["agentrally-workspace"]) {
     const view = instanceStorage(
       instance({}, { volumeClaims: { [key]: "actual-pvc" } }),
       definition,
@@ -153,4 +153,18 @@ test("PVC Bound is reported as storage state; missing observations stay unknown 
   );
   assert.match(other, /cache-pvc/);
   assert.match(other, /SandboxTemplate/);
+});
+
+test("retained workspaces never promise execution-owned deletion or automatic recovery", () => {
+  const item = instance({
+    workspace: { ...workspace, persistence: { retentionSeconds: 0 } },
+  });
+  assert.equal(instanceStorage(item, definition).kind, "persistent");
+  const rendered = renderInstanceStorage(item, definition);
+  assert.match(rendered, /Workspace and data are retained/);
+  assert.match(rendered, /no cleanup countdown is active/);
+  assert.doesNotMatch(
+    rendered,
+    /Private PVC is deleted|Creates a new private PVC/,
+  );
 });

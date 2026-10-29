@@ -113,7 +113,7 @@ export default {
   "Not currently advertised by the source": "工具源当前未提供此工具",
   "Select allowed tools": "选择允许的工具",
   "Connection succeeded. Select tools to expose to this AgentGroup.":
-    "连接成功。请选择向此 AgentGroup 开放的工具。",
+    "连接成功。请选择向此 Agent Group 开放的工具。",
   "No tools advertised by the source.": "工具源当前未提供工具。",
   "Calling principal": "调用身份",
   "Current account": "当前账号",
@@ -132,7 +132,7 @@ export default {
   "Accepted revision {revision}": "已接受版本 {revision}",
   "Selected revision {revision}": "已指定版本 {revision}",
   "Edit reusable configuration in AgentDefinition. Restart replaces execution; external PVCs are retained and private workspaces may be replaced.":
-    "可复用配置请在 AgentDefinition 中编辑。重启会替换执行；已有 PVC 保留，私有 Workspace 可能重新分配。",
+    "可复用配置请在 Agent 模板 中编辑。重启会替换执行；已有 PVC 保留，私有 Workspace 可能重新分配。",
   "External PVCs are retained across execution changes; private workspaces belong to the execution.":
     "已有 PVC 在执行替换后仍保留；私有 Workspace 的生命周期跟随执行。",
   "Definition updates publish a new revision. Existing instances keep their accepted revision until explicit replacement.":
@@ -143,7 +143,7 @@ export default {
     "版本必须是已发布的 64 位哈希值",
   "Select a workspace source": "请选择 Workspace 来源",
   "Select an existing PVC": "请选择已有 PVC",
-  "Select an AgentDefinition": "请选择 AgentDefinition",
+  "Select an AgentDefinition": "请选择 Agent 模板",
   "Existing PVC (retained)": "已有 PVC（外部管理）",
   "Private workspace": "私有工作区（自动创建 PVC）",
   "Use definition default": "继承 Agent 模板默认值",
@@ -162,11 +162,11 @@ export default {
   "Published revision": "已发布版本",
   "Instance settings": "实例配置",
   "Definition settings": "定义配置",
-  "Delete AgentDefinition": "删除 AgentDefinition",
-  "Edit AgentDefinition": "编辑 AgentDefinition",
-  "Create AgentDefinition": "创建 AgentDefinition",
+  "Delete AgentDefinition": "删除 Agent 模板",
+  "Edit AgentDefinition": "编辑 Agent 模板",
+  "Create AgentDefinition": "创建 Agent 模板",
   AgentDefinitions: "Agent 定义",
-  AgentDefinition: "AgentDefinition",
+  AgentDefinition: "Agent 模板",
   "Add argument": "添加参数",
   "Add command": "添加启动命令",
   "Add port": "添加端口",
@@ -231,7 +231,7 @@ export default {
   "Shared HTTP access": "共享 HTTP 访问设置",
   "Startup command": "启动设置",
   "Storage quota": "存储容量配额",
-  "The AgentGroup cannot be changed": "所属 AgentGroup 不可修改",
+  "The AgentGroup cannot be changed": "所属 Agent Group 不可修改",
   "The mount path must start with /": "挂载路径必须以 / 开头",
   "The template source cannot be changed while editing":
     "编辑时不能切换模板来源类型",
@@ -275,13 +275,13 @@ export default {
   Cluster: "集群",
   "Pod security": "Pod 安全级别",
   "AgentGroups you can access across configured clusters.":
-    "各集群中你有权访问的 AgentGroup 分组。",
+    "各集群中你有权访问的 Agent Group 分组。",
   "Unable to load {scope}: {message}": "无法加载 {scope}：{message}",
   "Agent inventory is unavailable. Check the AgentGroup messages above.":
     "无法获取 Agent 列表，请查看上方的分组提示。",
-  "AgentGroup: {name}": "所属 AgentGroup：{name}",
+  "AgentGroup: {name}": "所属 Agent Group：{name}",
   "Try a different Agent name, AgentGroup, image or template.":
-    "请尝试其他 Agent 名称、AgentGroup、镜像或模板。",
+    "请尝试其他 Agent 名称、Agent Group、镜像或模板。",
   "Search Agents or groups": "搜索 Agent 或分组",
   "Close navigation": "关闭导航",
   "Image / template": "镜像 / 模板",
@@ -292,8 +292,8 @@ export default {
   "Observed generation {observed} / current {current}":
     "已观察版本 {observed} / 当前版本 {current}",
   Namespace: "命名空间",
-  AgentGroups: "AgentGroup 分组",
-  AgentGroup: "AgentGroup 分组",
+  AgentGroups: "Agent Group 分组",
+  AgentGroup: "Agent Group 分组",
   Actions: "操作",
   "Add member": "添加成员",
   Administrator: "管理员",
@@ -301,7 +301,7 @@ export default {
     "使用临时密码登录后，请设置自己的密码。",
   "Already have an account?": "已有账号？",
   "Ask an administrator to create an account and add you to a AgentGroup.":
-    "请联系管理员创建账号并添加到 AgentGroup 分组。",
+    "请联系管理员创建账号并添加到 Agent Group 分组。",
   "Back to console": "返回控制台",
   "Back to sign in": "返回登录",
   Breadcrumbs: "面包屑",
@@ -315,14 +315,14 @@ export default {
   "Confirm password": "确认密码",
   Connection: "连接",
   "Console information": "控制台信息",
-  "Create AgentGroup": "创建 AgentGroup",
+  "Create AgentGroup": "创建 Agent Group",
   "Create account": "创建账号",
   "Create an account to manage your own Agents.":
     "创建账号，开始管理自己的 智能体。",
   "Create user": "创建用户",
   "Current password": "当前密码",
   Delete: "删除",
-  "Delete AgentGroup": "删除 AgentGroup",
+  "Delete AgentGroup": "删除 Agent Group",
   Deleting: "删除中",
   "Detail sections": "详情分类",
   Details: "详情",
@@ -409,10 +409,10 @@ export default {
   "Account menu": "用户菜单",
   "All clusters": "所有集群",
   AgentInstances: "Agent 实例",
-  "Create AgentInstance": "创建 AgentInstance",
+  "Create AgentInstance": "创建 Agent",
   "Configured clusters": "已配置集群",
   "Select a cluster to manage its AgentGroups and AgentInstances.":
-    "选择集群，管理其中的 AgentGroup 和 Agent 申请。",
+    "选择集群，管理其中的 Agent Group 和 Agent 申请。",
   "Ask an administrator to configure cluster connections.":
     "请管理员配置集群连接。",
   Message: "说明",
@@ -449,11 +449,11 @@ export default {
   "Edit group policy": "编辑分组策略",
   "Kubernetes accepts configuration; the Operator reports configuration and execution status.":
     "Kubernetes 接收配置，由 Operator 上报配置与执行状态。",
-  "Edit AgentInstance": "编辑 AgentInstance",
+  "Edit AgentInstance": "编辑 Agent",
   Suspend: "挂起",
   Resume: "恢复",
-  "Delete AgentInstance": "删除 AgentInstance",
-  AgentInstance: "AgentInstance",
+  "Delete AgentInstance": "删除 Agent",
+  AgentInstance: "Agent",
   "Workspace PVC": "工作区 PVC",
   "Resource version": "资源版本",
   "Use Restart to replace the execution after configuration changes. ConfigurationApplied reports whether the current Pod has applied the requested configuration.":
@@ -489,8 +489,8 @@ export default {
   "Member permissions": "成员权限",
   "Remove {name}?": "移除 {name}？",
   "AgentRally manages native AgentGroups and AgentInstances across configured Kubernetes clusters. Platform accounts and group permissions are managed by the backend.":
-    "AgentRally 管理已配置 Kubernetes 集群中的原生 AgentGroup 和 AgentInstance。平台账号与分组权限由后端管理。",
-  "Namespace is not owned by this AgentGroup": "命名空间不属于此 AgentGroup",
+    "AgentRally 管理已配置 Kubernetes 集群中的原生 Agent Group 和 Agent。平台账号与分组权限由后端管理。",
+  "Namespace is not owned by this AgentGroup": "命名空间不属于此 Agent Group",
   "Cluster API or ClusterCapabilities is unavailable":
     "集群 API 或 ClusterCapabilities 不可用",
   Refresh: "刷新",
@@ -589,26 +589,26 @@ export default {
   "Ask a platform administrator to configure single sign-on.":
     "请联系平台管理员配置单点登录。",
   "Connect HTTP MCP services in an AgentGroup, select allowed tools and issue scoped calling keys.":
-    "在 AgentGroup 中连接 HTTP MCP 服务，选择允许使用的工具并签发限定范围的调用密钥。",
+    "在 Agent Group 中连接 HTTP MCP 服务，选择允许使用的工具并签发限定范围的调用密钥。",
   "Installation enables the gateway component. Each AgentGroup controls its own sources, tools and calling keys.":
-    "安装时启用网关组件，各 AgentGroup 分别管理自己的工具源、工具权限和调用密钥。",
-  "AgentGroup tool access": "AgentGroup 工具接入",
+    "安装时启用网关组件，各 Agent Group 分别管理自己的工具源、工具权限和调用密钥。",
+  "AgentGroup tool access": "Agent Group 工具接入",
   "Configure tool access": "配置工具接入",
   "AgentRally connects clusters, translates requests and provides access control. Operator manages execution and workspaces.":
     "AgentRally 负责连接集群、转换请求和访问控制，Operator 负责执行和工作区管理。",
   "Native Agent management": "原生 Agent 管理",
   "Manage AgentGroups, Agent templates, Agents and workspaces.":
-    "管理 AgentGroup、Agent 模板、Agent 和工作区。",
+    "管理 Agent Group、Agent 模板、Agent 和工作区。",
   "Connect MCP tools.": "MCP 服务与限定范围的工具访问。",
   "E2B-compatible SDK bindings and calling keys.":
     "E2B 兼容 SDK 的访问绑定和调用密钥。",
   "Identity provider and local account sign-in.": "身份提供方与本地账号登录。",
   "Visible Agents across your selected clusters and AgentGroups.":
-    "查看所选集群和 AgentGroup 中有权访问的 Agent。",
+    "查看所选集群和 Agent Group 中有权访问的 Agent。",
   "Reusable AgentDefinitions. Open an AgentGroup to create a template.":
-    "查看可复用的 AgentDefinition，在 AgentGroup 中创建 Agent 模板。",
+    "查看可复用的 Agent 模板，在 Agent Group 中创建 Agent 模板。",
   "Manage MCP tool access within each AgentGroup.":
-    "按 AgentGroup 管理 MCP 工具接入。",
+    "按 Agent Group 管理 MCP 工具接入。",
   "Unable to load installation status: {message}":
     "无法读取安装状态：{message}",
   "Maximum sandboxes": "最大 Sandbox 数量",
@@ -623,7 +623,7 @@ export default {
   "A platform administrator assigns SDK access to a non-administrator Group member. Contact your administrator for a calling key.":
     "平台管理员将 SDK 访问权限分配给非管理员的 Group 成员。请联系管理员获取调用密钥。",
   "SDK bindings require a dedicated AgentGroup and an existing non-administrator member account.":
-    "SDK 绑定需要专用 AgentGroup 和已有的非管理员成员账号。",
+    "SDK 绑定需要专用 Agent Group 和已有的非管理员成员账号。",
   "SDK bindings": "SDK 绑定",
   "Create SDK binding": "创建 SDK 绑定",
   "Manage access": "管理访问",
@@ -655,7 +655,7 @@ export default {
   "Edit SDK binding": "编辑 SDK 绑定",
   "The selected account must already be a member of this dedicated Group. New bindings start disabled.":
     "所选账号须已加入此专用 Group。新绑定默认处于停用状态。",
-  "Select an AgentGroup.": "请选择一个 AgentGroup。",
+  "Select an AgentGroup.": "请选择一个 Agent Group。",
   "Draining stops new sandbox creation while existing sandboxes can continue.":
     "排空状态禁止新建 Sandbox，已有 Sandbox 可继续使用。",
   "The binding state controls subsequent SDK requests. Existing sandbox lifecycle remains managed by the backend.":
@@ -663,4 +663,102 @@ export default {
   "Retirement revokes calling keys and requires all sandboxes to finish first.":
     "退役会撤销调用密钥，须先结束该绑定下的全部 Sandbox。",
   "SDK API URL": "SDK API 地址",
+  Administration: "管理",
+  Settings: "设置",
+  Installation: "安装配置",
+  "More actions": "更多操作",
+  "Technical details": "技术详情",
+  "Confirmed suspension": "已确认暂停",
+  "Storage allocation details": "存储分配详情",
+  "Retained workspace (preview)": "保留工作区（预览）",
+  "Workspace and data are retained. Recovery and automatic cleanup are unavailable.":
+    "工作区及数据会保留。暂不支持恢复和自动清理。",
+  "Persistence is immutable. The initial template revision stays pinned. Requested retention: {seconds}s; no cleanup countdown is active.":
+    "持久化设置不可更改，初始模板版本固定。请求保留时间为 {seconds} 秒；当前不会启动清理倒计时。",
+  "Persistence is chosen at creation and cannot change. Recovery and automatic cleanup are unavailable; retention does not start a countdown.":
+    "持久化必须在创建时选择，之后不可更改。暂不支持恢复和自动清理，保留时间不会启动清理倒计时。",
+  "Requested retention (seconds)": "请求保留时间（秒）",
+  "Persistent workspace settings and the accepted template are immutable":
+    "持久工作区配置和已接受模板不可更改",
+  "Persistence must be selected when creating the Agent":
+    "持久化必须在创建 Agent 时选择",
+  "Persistent workspaces pin the initial template revision; upgrades are unavailable":
+    "持久工作区固定初始模板版本；暂不支持升级",
+  "Enter a non-negative whole number within the allowed range":
+    "请输入允许范围内的非负整数",
+  "Allow retained workspaces (preview)": "允许保留工作区（预览）",
+  "This choice is permanent. Retained workspaces protect data after deletion; recovery and automatic cleanup are not available.":
+    "此选择不可更改。保留工作区会在删除 Agent 后保护数据；暂不支持恢复和自动清理。",
+  "Retained workspaces": "保留工作区",
+  "Enabled at creation": "已在创建时启用",
+  Prewarming: "预热",
+  "Requested warm Agents": "请求的预热数量",
+  "Allocated warm capacity": "分配的预热数量",
+  "Ready warm Agents": "已就绪的预热数量",
+  "Prepared capacity is separate from template readiness. Warm Agents consume resources before assignment.":
+    "预热容量与模板就绪状态分别统计。预热 Agent 在分配前就会消耗资源。",
+  "Warm capacity per pool": "每个池的预热容量",
+  "Total warm capacity limit": "预热总量上限",
+  "Warm capacity consumes cluster resources. Zero disables preparation; leave the total limit blank for no shared cap.":
+    "预热会消耗集群资源。设为 0 关闭预热；总量上限留空表示不限制共享总量。",
+  "Warm Agents consume resources and may use credentials before assignment. Use only stateless applications with a readiness check and no PVC workspace. Group limits cap the requested capacity.":
+    "预热 Agent 在分配前会消耗资源并可能使用凭证。仅适用于有就绪检查、无 PVC 工作区的无状态应用。实际预热容量受组策略限制。",
+  "Prewarming requires a readiness check and no PVC workspace":
+    "预热需要就绪检查，且不能配置 PVC 工作区",
+  "Runtime options": "运行时选项",
+  "Readiness check": "就绪检查",
+  "Readiness port": "就绪检查端口",
+  "Readiness path": "就绪检查路径",
+  "Keep existing check": "保留现有检查",
+  None: "无",
+  "Select a readiness check": "请选择就绪检查方式",
+  "Enter a port number or named port": "请输入端口号或命名端口",
+  "Readiness path must start with /": "就绪检查路径必须以 / 开头",
+  "An Agent pins its template revision on first allocation. Restart keeps that revision. Use Upgrade to select a newer revision.":
+    "Agent 在首次分配时固定模板版本。重启保留该版本，请通过升级选择新版本。",
+  "Template updates publish a new revision. Existing Agents keep their accepted revision until an explicit upgrade.":
+    "模板更新会发布新版本。现有 Agent 保留已接受版本，直到显式升级。",
+  "Upgrade template": "升级模板",
+  Upgrade: "升级",
+  "New revision": "新版本",
+  "Upgrade replaces execution with the selected template revision. Check workspace behavior before continuing.":
+    "升级会使用所选模板版本替换执行。继续之前请确认工作区行为。",
+  "Restart replaces execution and keeps the accepted template revision.":
+    "重启会替换执行，并保留已接受的模板版本。",
+  "A newer template revision is available. Use Upgrade template to apply it.":
+    "有新的模板版本可用，可通过“升级模板”应用。",
+  "Invocation protocol": "调用协议",
+  Application: "应用",
+  "Open application": "打开应用",
+  "Waiting for Operator to observe the current configuration.":
+    "正在等待 Operator 观测当前配置。",
+  "Last status change": "最近状态变更",
+  "Connection interrupted. Showing the last observation; changes are disabled until refresh succeeds.":
+    "连接中断，正在显示上次观测。刷新成功前暂停修改操作。",
+  "Choose an Agent Group": "选择 Agent 组",
+  "Choose a cluster": "选择集群",
+  Continue: "继续",
+  "Create a ready Agent Group before adding templates or Agents.":
+    "请先创建并等待 Agent 组就绪，再添加模板或 Agent。",
+  "All statuses": "所有状态",
+  "All groups": "所有组",
+  "Search by Agent, Agent Group or template name.":
+    "按 Agent、Agent 组或模板名称搜索。",
+  "No Agents yet": "尚无 Agent",
+  "Create an Agent from a template in an Agent Group.":
+    "在 Agent 组中选择模板并创建 Agent。",
+  "No templates yet": "尚无模板",
+  "Create a template, then launch Agents from it.":
+    "创建模板，再基于模板启动 Agent。",
+  "Reusable application settings for your Agents.": "可复用的 Agent 应用配置。",
+  "Shared templates, access and resource limits for your Agents.":
+    "共享模板、访问权限和 Agent 资源限制。",
+  "Current health and resources that need attention.":
+    "当前健康状态与需要关注的资源。",
+  "Needs attention": "需要关注",
+  Resource: "资源",
+  "Partial inventory. Counts include only resources that could be read.":
+    "资源清单不完整，数量仅包含成功读取的资源。",
+  "No issues in the current observations.": "当前观测未发现问题。",
+  "Administrator access required.": "需要管理员权限。",
 };

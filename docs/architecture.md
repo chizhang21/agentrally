@@ -83,7 +83,8 @@ clusters. There is no additional execution-access chart in this repository.
 - AgentInstance: namespaced logical agent referencing a same-Group Definition.
   Owns definitionRef, optional published revision, operatingMode, workspace override,
   interaction, restartToken, lifecycle and provisioning. Its accepted definition
-  revision stays pinned until an explicit replacement/change. Updates use
+  revision survives restart; an upgrade explicitly selects a revision and restart token.
+  Persistent workspaces pin the initial revision. Updates use
   resourceVersion; deletes use exact UID/resourceVersion preconditions. Core owns
   execution Pods and volumes. Configuration acceptance is distinct from readiness.
 - Secret/PVC: existing Kubernetes objects in the managed namespace. The backend
@@ -215,14 +216,11 @@ Source modules, images, binaries, environment configuration and release artifact
 use `agentrally` / `AGENTRALLY`. The native API group stays `arally.io`, including
 CRD names, quota resource names, annotations and ownership identities.
 
-The exact Operator revision in `tests/operator.lock.json` also requires an
-`arally-` prefix for explicit Group namespaces and injects `ARALLY_MODEL_NAME`,
-`ARALLY_WORKSPACE_PATH` and the `arally-workspace` volume/status key. These are
-versioned execution-contract names, rather than product labels. Keep the schema
-snapshots unchanged until the Operator pin is upgraded and integration tests pass.
-The UI recognizes both old/new workspace keys and reserves both generations of
-injected environment names. Existing native namespace names are always read from
-status, never derived or renamed.
+The Operator revision in `tests/operator.lock.json` requires an `agentrally-`
+prefix for explicit Group namespaces and uses `AGENTRALLY_MODEL_NAME`,
+`AGENTRALLY_WORKSPACE_PATH` and the `agentrally-workspace` volume/status key.
+Schema snapshots cover all five native CRDs, including AgentWorkspace. The UI
+reads namespace names from Operator status and does not derive them from Group names.
 
 Installed Helm releases, workload selectors, external Secret/PVC names and database
 filenames may contain an earlier name. Preserve those identities explicitly

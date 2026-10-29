@@ -161,8 +161,8 @@ func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) {
 	if value, present := spec["namespace"]; present {
 		ns, ok := value.(string)
 		// This prefix belongs to the compatibility-pinned Operator CRD contract.
-		if !ok || len(validation.IsDNS1123Label(ns)) != 0 || !strings.HasPrefix(ns, "arally-") {
-			fail(w, 400, "INVALID_REQUEST", "spec.namespace must be a Kubernetes namespace name starting with arally-")
+		if !ok || len(validation.IsDNS1123Label(ns)) != 0 || !strings.HasPrefix(ns, "agentrally-") {
+			fail(w, 400, "INVALID_REQUEST", "spec.namespace must be a Kubernetes namespace name starting with agentrally-")
 			return
 		}
 	}

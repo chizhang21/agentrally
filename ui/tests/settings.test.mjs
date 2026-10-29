@@ -219,7 +219,7 @@ test("editing an external template preserves runtime ownership and immutable poo
   );
   assert.throws(
     () => definitionSpec(definitionValues(spec), "other-team", spec),
-    /AgentGroup/,
+    /Agent Group/,
   );
 });
 
@@ -332,4 +332,79 @@ test("HTTP defaults can be configured or disabled while preserving other default
     () => groupSpec({ httpEnabled: "on", gatewayNamespace: "ingress" }, {}),
     /Gateway name/,
   );
+});
+
+test("prewarming requires a probe and stateless storage while preserving probe tuning", () => {
+  assert.throws(
+    () =>
+      definitionSpec(
+        { image: "example/agent:v1", prewarmReplicas: "2" },
+        "team",
+      ),
+    /readiness check/,
+  );
+  const spec = definitionSpec(
+    {
+      image: "example/agent:v1",
+      probeKind: "http",
+      probePort: "8080",
+      probePath: "/ready",
+      prewarmReplicas: "2",
+    },
+    "team",
+  );
+  assert.deepEqual(spec.prewarming, { replicas: 2 });
+  assert.throws(
+    () =>
+      definitionSpec(
+        { ...definitionValues(spec), probeKind: "none" },
+        "team",
+        spec,
+      ),
+    /readiness check/,
+  );
+  assert.deepEqual(spec.container.readinessProbe.httpGet, {
+    port: 8080,
+    path: "/ready",
+  });
+  spec.container.readinessProbe.periodSeconds = 17;
+  const edited = definitionSpec(
+    { ...definitionValues(spec), probePath: "/health" },
+    "team",
+    spec,
+  );
+  assert.equal(edited.container.readinessProbe.periodSeconds, 17);
+  assert.equal(edited.container.readinessProbe.httpGet.path, "/health");
+  const group = groupSpec({ prewarmReplicas: "2", prewarmBudget: "3" }, {});
+  assert.deepEqual(group.prewarming, { replicas: 2, maxTotalReplicas: 3 });
+});
+
+test("optional disabled prewarming is not presented as a resource failure", async () => {
+  const { resourceSummary, prewarmingSummary } = await import(
+    "../static/presentation.js"
+  );
+  const resource = {
+    metadata: { generation: 2 },
+    spec: {},
+    status: {
+      conditions: [
+        { type: "Ready", status: "True", observedGeneration: 2 },
+        {
+          type: "Prepared",
+          status: "False",
+          reason: "PrewarmingDisabled",
+          observedGeneration: 2,
+        },
+      ],
+      prewarming: {
+        observedGeneration: 1,
+        desiredReplicas: 7,
+        readyReplicas: 7,
+      },
+    },
+  };
+  assert.doesNotMatch(resourceSummary(resource), /PrewarmingDisabled/);
+  resource.spec.prewarming = { replicas: 2 };
+  assert.match(resourceSummary(resource), /PrewarmingDisabled/);
+  assert.doesNotMatch(prewarmingSummary(resource), />7</);
 });
