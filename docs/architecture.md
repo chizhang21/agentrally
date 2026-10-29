@@ -1,9 +1,9 @@
 # Architecture
 
 The operator's current native CRDs are the execution contract. The backend
-connects directly to administrator-configured Kubernetes clusters; the console
-uses the backend's authenticated public API. Backend and console share a repository
-and release; the Operator remains an independently installed component.
+currently connects directly to administrator-configured Kubernetes clusters;
+the console uses the backend's authenticated public API. Backend and console
+share a repository and release; the Operator remains independently installed.
 
 ## Thin platform scope
 
@@ -13,7 +13,7 @@ without becoming another execution controller.
 
 | Responsibility | Platform scope |
 | --- | --- |
-| Connection | Administrator-configured cluster access, credential handling, connection health and authorized access to agent endpoints. Cluster selection is explicit; the platform does not schedule workloads across clusters. |
+| Connection | Authenticate Operator Connector sessions, report connection health and authorize access to agent endpoints. Cluster selection is explicit; the platform does not schedule workloads across clusters. |
 | Translation | Convert console actions and supported external protocols into native Definition/Instance intent; translate native observations into responses. Keep protocol identity, idempotency and recovery metadata where the external contract requires them. |
 | Access control | Platform identity, OIDC/password sessions, exact-UID Group grants and optional SDK credentials/request limits. Kubernetes RBAC and Operator policy remain authoritative within the cluster. |
 | Presentation | Structured forms, explicit lifecycle actions, summaries and actionable diagnostics derived from native status and conditions. The console has no Kubernetes credentials or independent workload state store. |
@@ -67,7 +67,7 @@ clusters. There is no additional execution-access chart in this repository.
 
 ## Domain and ownership
 
-- Cluster: stable administrator-chosen DNS label, display name, mounted
+- Cluster (current implementation): stable administrator-chosen DNS label, display name, mounted
   kubeconfig and optional context. Connections are loaded from `AGENTRALLY_CLUSTERS_FILE`.
   Credentials stay in mounted files, outside SQL, API responses and the browser.
   Only static embedded credentials are accepted; exec/auth-provider plugins and
@@ -179,7 +179,7 @@ Use an explicit checkout of the Operator release being integrated:
 
 ```sh
 make sync-operator-schemas AGENTRALLY_OPERATOR_DIR=/path/to/agentrally-operator
-make contract AGENTRALLY_OPERATOR_DIR=/path/to/agentrally-operator
+make check-operator-contract AGENTRALLY_OPERATOR_DIR=/path/to/agentrally-operator
 ```
 
 Synchronization renders the Operator's Helm chart, selects the served
@@ -197,10 +197,11 @@ The console edits template/container or templateRef in Definitions and definitio
 and execution-specific overrides in Instances. Operating mode has no form selector;
 create-only, start, suspend and resume express intent. Configuration edits preserve
 mode and native fields. Explicit restartToken requests execution replacement. It does not implement allocation or restart reconciliation.
-The optional outbound Connector currently relays the four AgentRally CRs;
-namespace ownership and Secret/PVC operations still require direct cluster access.
-Supporting isolated clusters therefore requires a separate transport design for
-these operations before replacing the existing connection path.
+Direct cluster access is an implementation gap, not the intended platform
+boundary. The Orchestrator should communicate only with each Operator through its
+outbound Connector, then remove backend kubeconfigs and execution-cluster RBAC.
+The current Connector lacks scoped namespaced creation and Secret/PVC management;
+those contracts must be completed before the existing flows can switch over.
 
 Contract, unit and browser-fixture checks establish source compatibility. Release
 validation must additionally exercise creation, Secret references, configuration

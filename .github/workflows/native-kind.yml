@@ -47,9 +47,8 @@ jobs:
           curl -fsSL https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64.sha256sum -o .work/kind-tools/kind.sha256sum
           (cd .work/kind-tools && sed 's/kind-linux-amd64/kind/' kind.sha256sum | sha256sum -c -)
           chmod +x .work/kind-tools/kind
-      - run: make contract
-      - run: |
-          docker build -f orchestrator/Containerfile.envd -t "$AGENTRALLY_E2E_RUNTIME_IMAGE" .
+      - run: make check-operator-contract
+      - run: make test-runtime-image
       - run: make e2e-kind
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         if: always()
