@@ -2,18 +2,22 @@
 
 本轮目标是让 AgentRally 的后端与 Gateway 通过 Operator Connector 完成 AgentInstance 的资源管理、任务调用与生命周期决策：连接隔离集群，根据 `/ping` 和调用记录发出启停意图，并在保留期内按原 AgentInstance ID 恢复数据。Orchestrator 不直接访问 Kubernetes API、Agent Service 或 Pod。
 
-版本：2026-10-27。本文将后端和 Gateway 统称 Orchestrator。`ORCH-*` 为本组件任务，`OP-*` 指配套的 [Operator backlogs](https://chatgpt.com/space/page_8fd53e709eec8191bb510eeb98461f85)。所有开发条目均待实施；本文完成范围、优先级与验收规划，不表示协议或实现已经完成。P0 覆盖 M0～M2 的完整 AgentInstance 闭环，P1 为后续运行完善，P2 为治理增强。编号保持稳定，不代表实现顺序或工期；A/B 表示原条目的分期范围，不增加领域对象。
+版本：2026-10-29。本文将后端和 Gateway 统称 Orchestrator。`ORCH-*` 为本组件任务，`OP-*` 指配套的 [Operator backlogs](https://chatgpt.com/space/page_8fd53e709eec8191bb510eeb98461f85)。所有 Orchestrator 开发条目均待实施；本文完成范围、优先级与验收规划，不表示实现已经完成。P0 覆盖 M0～M2 的完整 AgentInstance 闭环，P1 为后续运行完善，P2 为治理增强。编号保持稳定，不代表实现顺序或工期；A/B 表示原条目的分期范围，不增加领域对象。
 
-首要约束是跨仓库的 Connector 调用契约尚未落地：当前 v1 只有受限 CR 操作，不能传输 Agent SSE。先锁定契约和执行身份，再交付管理、调用、自动启停、数据恢复四个可独立验收的阶段。实例身份、最小 Run 崩溃处理和基础 UI/诊断前移到首次调用之前或随调用交付；完整 outbox、异步任务、事件回放和多副本留在 P1。
+当前没有生产工作负载。CRUD、CRD、协议、配置、命名和持久化 schema 的变更直接采用选定的新契约，两仓库同步调整。首版不承担旧版本迁移：不实现历史数据转换、旧命名映射、旧接口别名、兼容 adapter、双读双写、协议降级或升级过渡流程；开发与测试按新契约初始化。协议中的版本字段用于识别当前支持的契约，不代表需要保留历史版本实现。
+
+同一版本运行期间的授权、UID/resourceVersion 校验、幂等、断连恢复、版本绑定及数据保留仍是交付要求。删除后恢复 AgentInstance 是产品能力，不属于旧版本数据迁移。尚未实现的 Operator 能力继续作为发布前置，不能用兼容回退代替。
+
+Operator 已提供 scoped management v2、实例执行观测和默认关闭的 JSON/SSE invocation preview，Orchestrator 尚未实现对应服务端。[R3][R6] 当前缺口包括 scoped namespaced POST、Secret/PVC 操作、AgentWorkspace 查询、基于观察的 operatingMode 更新，以及保留数据的恢复/GC/purge。先完成新契约对齐和执行身份，再交付管理、调用、自动启停、数据恢复四个可独立验收的阶段；preview 不等于生产调用能力。实例身份、最小 Run 崩溃处理和基础 UI/诊断前移到首次调用之前或随调用交付；完整 outbox、异步任务、事件回放和多副本留在 P1。
 
 ## 当前系统距离目标有多远
 
-当前仓库已有账户/OIDC、精确 Group UID 绑定的成员权限、原生 CR CRUD、schema 同步，以及可选 MCP tool gateway。主要缺口是 Connector 服务端、经 Connector 的 Agent HTTP/SSE 调用、调用记录、启停决策和 AgentInstance 数据恢复；现有 kubeconfig 直连路径需迁移到 Operator 边界内。[R1]
+当前仓库已有账户/OIDC、精确 Group UID 绑定的成员权限、原生 CR CRUD、schema 同步，以及可选 MCP tool gateway。主要缺口是 Connector 服务端、经 Connector 的 Agent HTTP/SSE 调用、调用记录、启停决策和 AgentInstance 数据恢复；现有 kubeconfig 直连代码由 Connector 调用直接替换。[R1]
 
 | 能力 | 当前实现 | 目标差距 |
 | - | - | - |
 | 集群连接 | kubeconfig 直连 Kubernetes API | 补齐 Operator 出站 Connector 的服务端；目标架构仅通过 Connector 访问集群执行能力 |
-| 原生管理 | Definition/Instance CRUD、UID/RV 校验与权限已存在 | 迁移管理请求到 Connector，保留权限和归属校验，补齐受限元数据能力 |
+| 原生管理 | Definition/Instance CRUD、UID/RV 校验与权限已存在 | 管理请求统一使用 Connector，保留权限和归属校验，补齐受限元数据能力 |
 | Agent 调用 | 有端点展示；没有完整通用调用闭环 | 按 AgentInstance 请求 Operator 转发 JSON/SSE，无需 Orchestrator 解析 Service 或 Pod |
 | 生命周期 | UI 显式动作；旧架构将 Idle 决策放在 Operator | 改为 Orchestrator 消费经 Connector 返回的 `/ping` 与调用记录，再更新 operatingMode |
 | 实例身份与存储 | 有原生 Instance，实验 E2B 有专用绑定元数据 | 补齐 AgentInstance ID、删除后保留与恢复关联 |
@@ -23,7 +27,7 @@
 
 不采用“完成百分比”：仓库没有覆盖全部目标的加权验收集，给出百分比会掩盖控制通路、数据通路和存储一致性三项不同的缺口。[R1][R2]
 
-迁移还有两个现有消费者：MCP gateway 当前经直连客户端读取执行集群 Secret 中的上游凭证；实验 E2B 即使禁止执行访问，其元数据核查/恢复路径仍有原生 API 调用。ORCH-03 必须覆盖这些路径，不能只替换原生 CRUD 后就宣称无 kubeconfig。Connector 的“Secret 元数据读取/只写创建”不会自动解决上游凭证读取；该迁移在 D7 单独定案。[R5]
+直连代码还有两个消费者：MCP gateway 当前读取执行集群 Secret 中的上游凭证；实验 E2B 即使禁止执行访问，其元数据核查/恢复路径仍有原生 API 调用。ORCH-03 必须覆盖这些路径。MCP 按 D7 从管理侧重新配置凭证，不导入旧来源与密钥；E2B 仅服务于历史元数据的后台路径可以删除，保留的功能不得继续依赖直连。Connector 的“Secret 元数据读取/只写创建”不会提供上游凭证内容。[R5]
 
 ## 优先级依据与范围
 
@@ -40,10 +44,10 @@ ICE 的 I/C/E 均为 1～10 的**规划判断**，分别代表对首版目标的
 | 1 | 契约与联合基线：ORCH-01、18 | 10/8/7 | 560 | Must / P0 | M0 起；后续全部依赖身份、能力和错误契约，可复用现有 schema/contract 工具 |
 | 2 | 基础 UI 与诊断：ORCH-17A | 8/8/7 | 448 | Must / P0 | 随 M1/M2；已有 console 可复用，但必须等对应 API 有真实观测，不能因高分先做假状态 |
 | 3 | 实例身份与版本绑定：ORCH-12A、15A | 10/7/6 | 420 | Must / P0 | M1a 起；调用授权与幂等先决条件，现有 Group UID 与元数据模式可参考 |
-| 4 | Connector 管理与迁移：ORCH-02～04 | 10/7/4 | 280 | Must / P0 | M1a；已有客户端，但 Namespace/Secret/PVC 能力和现有消费者迁移跨仓库 |
+| 4 | Connector 管理与接入：ORCH-02～04 | 10/7/4 | 280 | Must / P0 | M1a；已有客户端和 Namespace 身份读取，scoped 创建、Secret/PVC 与其他消费者接入仍需跨仓库完成 |
 | 5 | 自动启停与排空：ORCH-07～09 | 9/6/4 | 216 | Must / P0 | M1a 交付 08A，M1b 交付人工停止准入/排空，M1c 再接自动策略；依赖调用记录与停止确认 |
 | 6 | Definition 预热：ORCH-16 | 6/7/5 | 210 | Should / P1 | M3；改善等待，但不能替代先完成调用与恢复，镜像命中不等于完整预热 |
-| 7 | 调用与最小故障处理：ORCH-05、06、10、11、23A | 10/6/3 | 180 | Must / P0 | M1b；OP-21 数据通路尚未实现，低容易度使 ICE 偏低，但它是产品闭环的关键路径 |
+| 7 | 调用与最小故障处理：ORCH-05、06、10、11、23A | 10/6/3 | 180 | Must / P0 | M1b；Operator 已有 invocation preview，Orchestrator 接入、Run 与联合负载验证仍是产品闭环关键路径 |
 | 8 | 保留与原 ID 恢复：ORCH-12B、13～15A | 9/6/3 | 162 | Must / P0 | M2；存储所有权、GC 和重绑定有真实数据风险，不能靠元数据或 PVC 存在推断成功 |
 | 9 | 运行增强：ORCH-15B、17B、19、23B～25 | 7/5/2 | 70 | Should / P1 | M3 按需；多副本、持久派发、异步和回放分别验证，不作为首次同步调用前置 |
 | 10 | 模型/工具治理：ORCH-20～22、26、27 | 6/4/2 | 48 | Could / P2 | M4；可在现有 MCP 之上扩展，当前没有足够需求证据把完整治理提前 |
@@ -76,7 +80,7 @@ AgentRally 仅使用 AgentDefinition、AgentInstance 与一次 `/start` 的调�
 
 普通、已授权的 `/start` 会唤醒人工挂起与自动挂起。撤销访问、AgentInstance 删除处理中、Group 禁止分配等约束仍要校验；这与“人工挂起可唤醒”不是同一个开关。
 
-权限设计必须同时覆盖调用 API 与原生管理入口。当前 Group 成员具备组内资源管理能力；如果引入只可调用自己实例的普通调用者，就必须区分调用权、实例数据访问权和受信管理权，并阻止该调用者通过原生编辑、工作区引用或恢复入口绕过限制。不能仅增加一个 owner 字段便宣称同组用户隔离；具体角色和存量授权迁移由 D2 固化。[R5]
+权限设计必须同时覆盖调用 API 与原生管理入口。当前 Group 成员具备组内资源管理能力；如果引入只可调用自己实例的普通调用者，就必须区分调用权、实例数据访问权和受信管理权，并阻止该调用者通过原生编辑、工作区引用或恢复入口绕过限制。不能仅增加一个 owner 字段便宣称同组用户隔离；具体角色和初始授权规则由 D2 固化。[R5]
 
 ## function spec 前置决策
 
@@ -84,14 +88,14 @@ AgentRally 仅使用 AgentDefinition、AgentInstance 与一次 `/start` 的调�
 
 | 决策 | 必须产出的内容 | 责任与最迟时点 |
 | - | - | - |
-| D1 实例稳定身份 | AgentInstance ID 的唯一权威、生成/校验、创建幂等、与 CR UID/Group UID 的关联及存量对象映射；SQL 与 Operator 不各自发明一份冲突身份 | ORCH-01、12 / OP-01、08；M1a 身份实现前 |
-| D2 授权模型 | 调用者、所有者/共享访问、受信管理者的权限矩阵；Run/结果/恢复/purge 权限、撤权与存量 Group 成员迁移；普通调用者不得通过原生管理绕过限制 | ORCH-12、11、03；M1a 授权实现前 |
+| D1 实例稳定身份 | 采用 Operator 返回的 CR name 作为 instanceId，结合 clusterId/Group UID 确定作用域；固定生成/校验、创建幂等及当前 CR UID 关联，SQL 与 Operator 不各自发明一份冲突身份 | ORCH-01、12 / OP-01、08；M1a 身份实现前 |
+| D2 授权模型 | 调用者、所有者/共享访问、受信管理者的权限矩阵；Run/结果/恢复/purge 权限、初始授权与撤权；普通调用者不得通过原生管理绕过限制 | ORCH-12、11、03；M1a 授权实现前 |
 | D3 外显状态映射 | 仅 `Active`、`Idle`、`Terminated`；定义初始值、轮转、原生映射、异常与陈旧观测处理，区分状态与原因/正在执行的操作 | ORCH-01、17 / OP-01；相关 API/UI 实现前 |
-| D4 Connector 数据通路 | 管理 v1 与调用能力的版本协商、出站连接方式、目标/执行约束、流帧、取消、错误、连接所有权；给出并发、缓冲、首字节/空闲/总时限和撤权传播的具体配置及测试阈值 | ORCH-01、02、05、11 / OP-04、21；M1b 通路实现前 |
+| D4 Connector 数据通路 | 对齐管理路径 internal/v1、scoped 请求 version: v2，以及 internal/v2 下的 invocation.v1；固定能力门控、目标/执行约束、流帧、取消、错误和连接所有权，以及并发、缓冲、首字节/空闲/总时限和撤权传播预算 | ORCH-01、02、05、11 / OP-04、21；M1b 通路实现前 |
 | D5 Run 完成与幂等 | 请求摘要的计算范围、同键重复/冲突、并发策略、Run 查询、JSON 完成条件、SSE 终止证据、重复请求返回方式；已发送字节与 Agent 已接受不能等同 | ORCH-01、06、10、23A；M1b 调用实现前 |
 | D6 停止与结果未知 | 统一准入规则、执行观察有效期、停止确认、排空期限、未知结果的核查/人工处置与活动占用释放条件；保留未知结果不等于自动重试 | ORCH-07～10 / OP-03、06、07；人工停止与未知结果规则在 M1b 前，自动策略细节在 M1c 前 |
-| D7 连接和凭证迁移 | kubeconfig 连接到 Connector 的身份连续性、一次性切换与离线失败；清点全部 API/后台消费者，设计 MCP 凭证/E2B 元数据路径迁移及 Activity Lease 退役；升级避免单副本写入者重叠，不新增执行集群 Secret 内容读取能力 | ORCH-02～04、08A / OP-03、04；M1a 切换前 |
-| D8 存储与版本恢复 | 管理模式、保留起点/默认值/上限、GC 与恢复独占、原 Revision 保护、依赖删除、external PVC 规则及迁移失败处理；Run/元数据保留单独定义 | ORCH-12B～15 / OP-08～11；M2 存储实现前 |
+| D7 连接部署和凭证边界 | 固定 Connector 首次配置、凭证签发/轮换/撤销与离线失败行为；清点全部 API/后台消费者，定义 MCP 管理侧凭证来源和 E2B 保留范围；移除 kubeconfig 与 Activity Lease 依赖，维持单副本写入约束，不新增执行集群 Secret 内容读取能力 | ORCH-02～04、08A / OP-03、04；M1a 安装与接入前 |
+| D8 存储与版本恢复 | 管理模式、保留起点/默认值/上限、GC 与恢复独占、原 Revision 保护、依赖删除、external PVC 规则及恢复失败处理；Run/元数据保留单独定义 | ORCH-12B～15 / OP-08～11；M2 存储实现前 |
 
 ## 目标控制面与数据面
 
@@ -161,7 +165,7 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 
 **优先级/阶段：** P0 / M0；后续能力变更持续维护。前置为当前两仓库基线核对；联动 OP-01、02、04、21。
 
-**任务：** 交付 D1～D5 的基础 function spec，后续决策在对应切片前补齐。为 `/ping`、`/start`、Run 查询和 Connector 调用能力固定版本、可信上下文、错误、健康新鲜度、输入/流大小与时限。不同 Agent 的业务 schema 通过声明/adapter 接入，不要求 Operator 理解业务 payload。只固定三个外显状态集合，轮转与底层映射由 D3 定义。Agent 执行标识应覆盖实际进程更换；若允许同一个 Pod 内发生容器重启，不能单靠 Pod UID 判断仍是同一次执行。
+**任务：** 交付 D1～D5 的基础 function spec，后续决策在对应切片前补齐。为 `/ping`、`/start`、Run 查询和 Connector 调用能力固定版本、可信上下文、错误、健康新鲜度、输入/流大小与时限。不同 Agent 的业务 schema 通过声明/adapter 接入，不要求 Operator 理解业务 payload。只固定三个外显状态集合，轮转与底层映射由 D3 定义。采用当前 Operator 的 Container 执行身份，覆盖容器重启，不能单靠 Pod UID 判断仍是同一次执行；`processIdentity=false` 时不承诺能识别存活容器内的进程替换。[R3]
 
 **验收：**
 
@@ -169,40 +173,40 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 - Given 客户端重复请求、SSE 缺少约定完成证据或 Agent 返回未协商的异步 202；When 处理结果；Then 按 D5 返回可查询 Run 和明确原因，不误报成功或自动重派发。
 - Given function spec 尚未定义某项状态映射或资源阈值；When 检查该切片的实现就绪条件；Then 该项不算就绪，不以 AWS 的 ARM64、签名、配额或示例业务字段填补空白。
 
-### ORCH-02 实现 Connector 协议 v1 服务端
+### ORCH-02 实现 Connector 管理服务端与能力协商
 
 **优先级/阶段：** P0 / M1a。前置 ORCH-01；联动 OP-04、21。
 
-**任务：** 实现 `GET internal/v1/connectors/{id}/requests` 与 `POST internal/v1/connectors/{id}/responses`，兼容管理 v1 的 Bearer 认证、200/204 轮询、30 秒响应界限、4 MiB 上限、串行交付与重复响应确认。[R3] 增加管理员配置的集群凭证签发/轮换/撤销流程和能力协商；凭证绑定 clusterId，不能仅相信客户端自报 ID。限制重复活动连接，区分连接存活与 Kubernetes/Agent 可用。调用流使用 D4 的独立能力，不复用管理响应体承载无限 SSE。
+**任务：** 实现 `GET internal/v1/connectors/{id}/requests` 与 `POST internal/v1/connectors/{id}/responses`，遵循当前 Bearer 认证、200/204 轮询、30 秒响应界限、4 MiB 上限、串行交付与重复响应确认。管理请求使用 scoped v2 及其明确允许的无作用域能力发现；路径中的 v1 是当前传输契约的一部分，不要求实现历史管理模式。[R3] 增加管理员配置的集群凭证签发/轮换/撤销流程和能力协商；凭证绑定 clusterId，不能仅相信客户端自报 ID。限制重复活动连接，区分连接存活与 Kubernetes/Agent 可用。调用流使用 D4 的独立能力，不复用管理响应体承载无限 SSE。
 
 **验收：**
 
-- Given 只有已配置 Connector 能向管理端出站；When 执行四类 CR 支持的操作；Then 返回原生操作结果，且传输 ACK 与原生 HTTP code 不混淆。
+- Given 只有已配置 Connector 能向管理端出站；When 执行协商能力内的管理操作；Then 返回原生操作结果，且传输 ACK 与原生 HTTP code 不混淆。
 - Given 未认证、错误 clusterId、已撤销或被替换的连接；When 领取请求；Then 不交付新的操作，凭证不出现在列表、日志或浏览器响应中。
-- Given 老客户端仅声明管理 v1；When 请求 Agent 调用能力；Then 明确返回 Unsupported，已有管理操作仍按兼容契约工作。
+- Given Connector 不支持所需协议或能力；When 请求管理或调用操作；Then 明确返回 Unsupported，不降级协议、不改走直连，UI 显示不可用原因。
 
-### ORCH-03 将集群资源管理统一迁移到 Connector
+### ORCH-03 将集群资源管理统一接入 Connector
 
 **现有基础：** `orchestrator/internal/clusters/clients.go` 和 nativeapp 使用直连客户端。[R1]
 
 **优先级/阶段：** P0 / M1a。前置 ORCH-02、04 与 D2/D7；联动 OP-03、04、15。
 
-**任务：** 统一迁移原生管理、归属核验、引用元数据、MCP 配置/鉴权依赖和仍保留的 E2B 元数据后台路径。保留 Group/Namespace UID、owner 与 UID/resourceVersion 校验，所需操作经 OP-04 能力协商。原生 Secret 管理仅允许元数据读取和只写创建。D7 必须解决已有 MCP 上游凭证迁移，可选择管理侧受控托管/重新配置等方案；不能把执行集群 Secret 内容读取偷偷加入 Connector。未完成的既有功能迁移阻止切换，不静默丢失来源配置、授权或凭证绑定。完成后删除 Orchestrator 的 kubeconfig 运行依赖、旧安装挂载和直连回退；保留原集群 ID、Group UID 授权及元数据身份。
+**任务：** 原生管理、归属核验、引用元数据和 MCP 配置/鉴权统一使用 Connector 与声明的管理侧能力，删除 kubeconfig 客户端、安装挂载和直连回退。使用 Connector 核验的 Group/Namespace 身份，保留 UID/resourceVersion 前置条件；支持 persistent Group 的 Namespace UID 绑定，不要求其 namespace 具有 Group ownerReference。原生 Secret 管理仅允许元数据读取和只写创建。MCP 上游凭证从管理侧重新配置，不能将执行集群 Secret 内容读取加入 Connector。删除仅为历史 E2B 数据保留的后台路径，保留的协议/运行时功能与测试遵守同一接入边界。连接、授权、来源配置与元数据按新契约初始化，无历史身份连续性要求。
 
-在 M1b 开放调用前，配合 OP-03 与 ORCH-08A 保全已有启停意图并退役 Activity Lease；新的自动空闲策略到 M1c 才开放。切换期间 API/UI 必须准确报告这一能力差异，不能继续承诺旧自动策略可用。
+直接删除 Activity Lease 的字段、专用配置和消费逻辑，不提供历史字段转换或启停意图迁移。人工动作使用当前 operatingMode 契约；新的自动空闲策略到 M1c 且所需 Operator 能力可用后才开放。scoped namespaced 创建、Secret/PVC 与 AgentWorkspace 能力尚缺时，对应入口明确不可用，不能把其缺失视为已完成管理闭环。[R3][R6]
 
 **验收：**
 
-- Given Orchestrator 没有执行集群管理凭证且无法直连 Kubernetes/Service/Pod；When 运行原生管理、已启用 MCP 功能及保留元数据核查；Then 仅使用声明的 Connector/管理侧能力，所有原有受支持行为有迁移结果。
+- Given 全新安装的 Orchestrator 没有执行集群管理凭证且无法直连 Kubernetes/Service/Pod；When 运行原生管理和 MCP 功能；Then 仅使用声明的 Connector/管理侧能力，无隐藏直连消费者。
 - Given 同名但不同 UID 的 Group/Namespace，或缺少 Secret/PVC 能力的连接；When 访问资源；Then 拒绝身份不匹配或返回 Unsupported，UI 不误报成功，不改走直连。
-- Given 存量部署开始切换；When 核对连接和凭证迁移；Then Group 授权、现有资源和保留数据保持可追溯，未迁移的 MCP 来源有明确阻塞原因，生产 E2B 仍保持禁用。
-- Given 旧 Activity Lease 曾控制实例挂起；When 完成 M1a 切换并开放 M1b 调用；Then 旧信号不再启停执行，不产生未请求的唤醒，新的自动挂起能力在 M1c 前明确不可用。
+- Given 全新配置的 Connector、Group 授权和 MCP 凭证；When 执行允许的操作；Then 精确 UID 绑定与鉴权生效，缺少能力时明确拒绝，生产 E2B 仍保持禁用。
+- Given M1a 安装与 API/UI；When 检查生命周期配置和后台任务；Then 无 Activity Lease 接入、消费或迁移逻辑，新的自动挂起能力在 M1c 前明确不可用。
 
 ### ORCH-04 实现 Connector 命令交付与不确定结果恢复
 
 **优先级/阶段：** P0 / M1a。前置 ORCH-02；与 OP-04 及 ORCH-18 联合验收。
 
-**任务：** 持久化 operationId、目标 UID/RV、请求摘要、交付状态、期限和连接所有权。仅向认证在线的 Connector 交付；区分未交付、可能已执行和结果已确认。断连后尚未交付的写入过期或需重新确认，离线拒绝新写入。响应丢失先经 Connector 读取对象核实，不能按传输重试重放写操作。D4/D7 定义迟到响应、凭证轮换和连接替换后的处理；v1 ID 只提供相关性。
+**任务：** 持久化 operationId、目标 UID/RV、请求摘要、交付状态、期限和连接所有权。仅向认证在线的 Connector 交付；区分未交付、可能已执行和结果已确认。断连后尚未交付的写入过期或需重新确认，离线拒绝新写入。响应丢失先经 Connector 读取对象核实，不能按传输重试重放写操作。D4/D7 定义迟到响应、凭证轮换和连接替换后的处理；管理请求 ID 只提供相关性。
 
 **验收：**
 
@@ -240,25 +244,25 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 
 **优先级/阶段：** P0 / M1c。前置 M1b 调用记录与恢复语义；和 ORCH-08B、09 联合验收，联动 OP-03。
 
-**任务：** 汇总所有入口的调用占用、当前执行 `/ping`、后台工作和生命周期操作，按 D6 决定自动挂起。结果不明与执行是否仍可能活动分别记录，采用 ORCH-10 的核查/处置规则。观测须绑定执行与新鲜度，健康轮询不重置业务空闲时钟。沿用 M1a 已退役 Activity Lease 的契约，不恢复其接入、消费或专用配置；不误删 Operator leader election 或 PVC reservation Lease。此条不预设外显 `Idle` 的轮转或阈值。
+**任务：** 汇总所有入口的调用占用、当前执行 `/ping`、后台工作和生命周期操作，按 D6 决定自动挂起。结果不明与执行是否仍可能活动分别记录，采用 ORCH-10 的核查/处置规则。观测须绑定执行与新鲜度，健康轮询不重置业务空闲时钟。此路径无 Activity Lease 依赖；Operator leader election 和 PVC reservation Lease 保持各自职责。当前 `observedOperatingMode=false`，自动策略须等待接收方可核验的观察驱动控制契约，不把 Observed 请求重试为 Explicit。[R3] 此条不预设外显 `Idle` 的轮转或阈值。
 
 **验收：**
 
 - Given 当前执行仍有进行中请求或报告 HealthyBusy；When 评估自动挂起；Then 不以业务空闲为由提交停止意图。
 - Given ping 超时、旧执行响应、断连或只有健康轮询；When 聚合观察；Then 缺失信号不被当成空闲，健康轮询不伪造业务活动，状态原因与观测时间可查询。
-- Given 平台已完成 Activity Lease 迁移；When 执行健康观测和启停；Then 无 Activity Lease 创建/续租/读取依赖，且 leader election 与工作区独占机制正常。
+- Given 按新契约安装的平台；When 执行健康观测和启停；Then 无 Activity Lease 创建/续租/读取依赖，且 leader election 与工作区独占机制正常。
 
 ### ORCH-08 实现 operatingMode 更新与并发控制
 
 **优先级/阶段：** P0。A / M1a 提供人工动作和调用唤醒的统一协调基础，前置 ORCH-04、12A；B / M1c 接入自动策略与排空，前置 ORCH-06、07、09。联动 OP-03、04、06。
 
-**任务：** 所有平台启停入口使用同一准入规则、持久操作记录和 UID/RV 条件更新，统一经 Connector 提交 operatingMode。v1 可用保留未知字段的 read-modify-PUT；不能声称 v1 原生支持 PATCH。普通 `/start` 可唤醒人工/自动挂起；已提交停止时的等待与排序在 D6 固定。基于观察的启停须带有接收方可核验的执行/新鲜度约束，RV 校验不能替代该约束。旧 Activity Lease 迁移先保全实际意图，再移除旧字段。单副本进程重启也必须遵守持久操作约束。
+**任务：** 所有平台启停入口使用同一准入规则、持久操作记录和 UID/RV 条件更新，统一经 Connector 提交 operatingMode。使用 scoped v2 的 read-modify-PUT，保留非当前表单负责的原生字段；当前协议不支持 PATCH。普通 `/start` 可唤醒人工/自动挂起；已提交停止时的等待与排序在 D6 固定。人工动作与授权 start 唤醒使用 Explicit 意图；自动策略须带有接收方可核验的执行/新鲜度约束并通过能力门控，RV 校验不能替代该约束。直接移除旧 Activity Lease 字段和逻辑。单副本进程重启也必须遵守持久操作约束。
 
 **验收：**
 
 - Given 挂起意图与新 `/start` 并发；When 二者竞争准入或触发 409；Then 不丢失已接受任务，旧停止不覆盖新唤醒，冲突后重新读取而非无条件覆盖。
 - Given ping 返回后执行已替换；When 提交旧观察产生的挂起意图；Then Operator 拒绝或要求重新评估，不挂起新执行。
-- Given 旧 Idle 策略正保持实例挂起；When 升级移除旧字段；Then 不发生未请求的唤醒，人工动作和配置编辑保留明确意图。
+- Given Operator 声明 observedOperatingMode=false；When 自动策略请求观察驱动更新；Then 返回 Unsupported，不改写为 Explicit；人工动作和授权 start 按各自意图执行。
 
 ### ORCH-09 拆出停止接单与有界排空
 
@@ -302,7 +306,7 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 
 **优先级/阶段：** P0。A / M1a 交付稳定身份、归属与当前 CR/版本关联，前置 ORCH-01 的 D1/D2；B / M2 增加保留存储关联，联动 OP-08、10。A 不等待数据恢复实现。
 
-**任务：** 按 D1 保存实例 ID、用户/Group 归属、clusterId、Definition UID/原 Revision 和当前 CR UID；M2 再关联 Operator 的保留存储身份。创建并发、重启与 CR 重建必须可核查，SQL 不复制原生 desired/observed state。授权覆盖调用、Run 查询、恢复、数据访问和原生编辑。身份生成、存量对象接入和共享策略由 D1/D2 定义，不新增 Session 对象。参考 E2B 模式时去掉其专用 readiness/shutdownTime 假设。
+**任务：** 按 D1 保存实例 ID、用户/Group 归属、clusterId、Definition UID/原 Revision 和当前 CR UID；M2 再关联 Operator 的保留存储身份。创建并发、重启与 CR 重建必须可核查，SQL 不复制原生 desired/observed state。授权覆盖调用、Run 查询、恢复、数据访问和原生编辑。身份生成、初始归属和共享策略由 D1/D2 定义，不新增 Session 对象。参考 E2B 模式时去掉其专用 readiness/shutdownTime 假设。
 
 **验收：**
 
@@ -317,6 +321,8 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 
 **任务：** 删除前保存恢复关联，经 Connector 获取 Operator 确认的保留起点、期限、管理归属和可恢复原因。存储保留和 GC 完全由 Operator 执行，外部 existingClaimRef 默认不自动删除。普通删除、显式 purge、元数据/Run 留存分别定义策略和权限；不预设 7 天默认值。若经 kubectl 或硬策略删除，依赖 Operator 已持久化的保留事实进行核查，不要求 Orchestrator 必须在线捕捉删除前一刻。未知状态不能伪装成已保留或已销毁。
 
+当前 Operator 的 persistent workspace 仅支持首次绑定和保留，尚无恢复、GC 或 purge，`retentionSeconds` 不启动倒计时。API/UI 只能展示已确认的绑定、保留和阻塞原因；完整 M2 验收等待 Operator 能力补齐。[R6]
+
 **验收：**
 
 - Given Orchestrator/SQL 离线或删除 ACK 已返回但 finalizer 未结束；When 查询/恢复连接；Then 不提前承诺清理完成，不缩短 Operator 已接受的保留期限。
@@ -327,7 +333,7 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 
 **优先级/阶段：** P0 / M2。前置 ORCH-12B、13、15A、10；联动 OP-10、11。普通挂起后的唤醒已在 M1 验收，本条补齐过期和 CR 删除后的数据恢复。
 
-**任务：** 按原 ID、原 Revision 和存储身份请求恢复；处理执行过期、shutdownTime、CR 重建及旧写入者释放。Operator 决定绑定与执行创建，Orchestrator 保持恢复操作可查询和幂等。具体 operatingMode、Expired Condition、restartToken 使用及外显映射在 D3/D8 定义；不默认迁移 cluster/namespace、不恢复进程内存，也不自动继续结果未知的上一 Run。
+**任务：** 按原 ID、原 Revision 和存储身份请求恢复；处理执行过期、shutdownTime、CR 重建及旧写入者释放。Operator 决定绑定与执行创建，Orchestrator 保持恢复操作可查询和幂等。具体 operatingMode、Expired Condition、restartToken 使用及外显映射在 D3/D8 定义；保持原 cluster/namespace、不恢复进程内存，也不自动继续结果未知的上一 Run。
 
 **验收：**
 
@@ -344,7 +350,7 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 **验收：**
 
 - Given Definition 发布新版本；When 旧实例恢复或重建；Then 使用原绑定 Revision，已禁止/缺失依赖明确失败，不静默升级。
-- Given 用户显式选择升级或回滚；When 执行替换；Then 保留操作和实际应用版本记录，不宣称回滚代码会自动回滚已迁移数据。
+- Given 用户显式选择升级或回滚；When 执行替换；Then 保留操作和实际应用版本记录，不宣称回滚代码会自动回滚应用数据。
 
 ## 分期能力：预热、UI、可观测性与可靠性
 
@@ -365,6 +371,8 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 
 **任务：** A 在现有 AgentInstance 列表/详情中交付三个外显状态、当前操作、最近 Run、原因、连接/健康观测新鲜度、原 Revision 和恢复数据状态；人工挂起操作说明下次授权调用可唤醒。Run 详情可查询结果/未知原因；恢复、purge 与普通删除使用不同操作说明和权限。采用结构化配置表单，不要求用户编辑原生 JSON，不增加独立 Session 管理页。关联实例、CR、执行、runId/traceId 以便诊断，内部标识放在可展开的技术详情。B 增加启动、首字节、执行、排空和恢复的聚合指标。
 
+**UI 实施顺序：** 先完善现有原生控制台的导航、创建/Secret 配置、筛选、故障提示与刷新体验，直接对齐新版 Restart/Upgrade、持久工作区和预热契约。随后在 ORCH-02、05、06、11 提供真实调用与 Run API 后，在实例详情增加轻量 Invoke 面板（JSON 输入、JSON/SSE 输出）与 Run 历史；按协商能力展示入口。三个外显状态跟随 D3 实现，不用原生 Ready/Suspended 猜测替代。恢复、purge 和聚合指标分别随对应后端能力交付。
+
 **验收：**
 
 - Given Connector 断连、原生未就绪、内部目标不可达或 Agent Busy；When 查看同一实例；Then 能区分原因和观测时间，陈旧数据不被伪装成新观测，也不额外引入 Unknown 等实例外显状态。
@@ -375,7 +383,7 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 
 **优先级/阶段：** P0 / M0 起贯穿各阶段；作为每个切片完成条件，不是最后补做的任务。两组件共同负责，联动 OP-16、20、21。
 
-**任务：** 选择并记录配套 Operator revision，随能力同步 schema/OpenAPI、Helm、RBAC、连接协议和必要安装/使用/架构文档；显式处理当前 lock 与分析版不同的事实。[R4] 保留已有原生/MCP 验收，按阶段增加真实集群、断连/重启、权限和存储竞态场景。检查全部运行路径无直连残留；状态定义和术语保持 AgentInstance。Activity Lease 移除与 standalone Operator 行为变更以配套 OP-03 为准，不能误删其他 Lease。
+**任务：** 直接采用选定的 Operator revision，同步 lock、五类 CRD schema（含 AgentWorkspace）、OpenAPI、Helm、RBAC、连接协议和必要安装/使用/架构文档。[R4] 更新 namespace 前缀、Namespace UID 归属契约、Restart 保持原 Revision、persistent workspace 不可变配置及存储生命周期展示；测试按新契约编写，Operator 镜像构建显式使用 Containerfile。原生/MCP 验收使用全新安装与数据，按阶段增加真实集群、断连/重启、权限和存储竞态场景，不增加旧版升级测试或兼容分支。检查全部运行路径无直连残留；状态定义和术语保持 AgentInstance。Activity Lease 专用代码直接移除，其他 Lease 保持各自职责。
 
 **验收：**
 
@@ -450,7 +458,7 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 
 ### ORCH-26 扩展现有 MCP 授权到 AgentInstance 与执行
 
-**优先级/阶段：** P2 / M4。前置 ORCH-03 的现有 MCP 迁移和 ORCH-21，联动 OP-19。
+**优先级/阶段：** P2 / M4。前置 ORCH-03 的 MCP 接入和 ORCH-21，联动 OP-19。
 
 **任务：** 复用当前 target、tool allowlist、调用密钥和逐调用授权，在已有 Group UID 边界之下增加 AgentInstance/执行作用域与必要的用户委托关系。不要重建一套与现有 gateway 并行的工具目录。
 
@@ -468,8 +476,8 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 
 | 里程碑 | Orchestrator 交付 | 完成标准 |
 | - | - | - |
-| M0 契约可实施 | ORCH-01、18 基线；识别 D1～D8 的各切片产物 | 给定固定版本，核对两端契约时无冲突；OP-21 数据通路有受限验证方案，功能的未决设计有明确落点；不据此宣称运行可用 |
-| M1a Connector 管理与身份 | ORCH-02～04、12A、15A、08A、17A 的连接/管理部分；OP-03 退役旧 Activity Lease | 给定无 Orchestrator 直连权限/网络，管理、归属核验和现有消费者迁移可用；稳定 ID、版本绑定和人工动作已具备；旧 Idle 信号不再影响执行 |
+| M0 契约可实施 | ORCH-01、18 新契约对齐；识别 D1～D8 的各切片产物 | 给定固定版本，schema、API/UI 与测试一致；Operator invocation preview 有真实 Orchestrator 联调方案，缺失能力有明确前置；不据此宣称运行可用 |
+| M1a Connector 管理与身份 | ORCH-02～04、12A、15A、08A、17A 的连接/管理部分；删除直连与 Activity Lease 代码 | 给定全新安装且无 Orchestrator 直连权限/网络，管理、归属核验和 MCP 接入可用；稳定 ID、版本绑定和人工动作已具备；管理能力缺口已补齐，无旧版迁移要求 |
 | M1b 可调用 AgentInstance | ORCH-05、06、09 的人工停止部分、10、11、23A、17A 的调用部分 | 给定人工挂起实例，授权普通 start 经 Connector 唤醒并完成 JSON/SSE；停止/删除/重启准入、身份替换、撤权和断流通过；已接受 Run 的各崩溃窗口有可查询结果，未接受请求不派发；长流不阻塞管理 |
 | M1c 自动启停闭环 | ORCH-07、08B、09 的自动策略部分、17A 的策略部分 | 给定 Busy、旧观察、停止竞争和失联，按 D6 安全决策；自动挂起和下一次调用唤醒通过；不恢复 Activity Lease 依赖，其他 Lease 不受影响 |
 | M2 可恢复 AgentInstance | ORCH-12B、13、14、15A 的恢复部分、17A 的保留/恢复部分 | 给定保留期内删除或过期实例，原 ID/Revision/数据恢复成功；GC 与恢复独占、到期拒绝及依赖删除通过；不自动重放未知 Run |
@@ -478,14 +486,14 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 
 ORCH-18 贯穿全部里程碑，ORCH-17A 随对应能力交付，不等到 M3 才排查连接或调用问题。M1a 之后，M1b 是首个可调用的纵向切片；M1c 再增加自动策略，M2 完成首版承诺的数据恢复。仅完成 Connector CRUD 不能宣称 Agent 可调用，仅存在 PVC 不能宣称任务可自动续跑。
 
-依赖以阶段和明确子项为准：ORCH-06 依赖 08A 的协调基础，与 09 的人工停止部分共用同一个准入规则；07 消费调用记录，08B 再接自动策略，避免把 06 与完整 08 写成互相阻塞。05/06/09/10/11/23A 的调用期范围共同验收，不拆成分别宣称“调用成功”的孤立交付。每阶段都同时检查 API、UI 能力显隐、安装迁移和已启用的原有功能。
+依赖以阶段和明确子项为准：ORCH-06 依赖 08A 的协调基础，与 09 的人工停止部分共用同一个准入规则；07 消费调用记录，08B 再接自动策略，避免把 06 与完整 08 写成互相阻塞。05/06/09/10/11/23A 的调用期范围共同验收，不拆成分别宣称“调用成功”的孤立交付。每阶段都同时检查 API、UI 能力显隐、全新安装和声明支持的功能。
 
 ## 交付风险与复评触发
 
 | 风险 | 可观察的预警 | 必须落实的处理 | 对应条目 |
 | - | - | - | - |
 | 管理通路被长流占满 | 多条 SSE 或慢客户端使 CRUD/ping 超过 D4 预算 | 调用能力独立调度、有界缓冲和过载拒绝；先通过 OP-21 联合验证再扩并发 | ORCH-02、05、18 |
-| 切换后仍需要直连凭证 | native API 已迁移，但 MCP/后台核查仍访问 Kubernetes | 全消费者清单和无直连网络验收；MCP 凭证迁移未完成则阻止切换 | ORCH-03、18 |
+| Connector 接入仍残留直连 | native API 已使用 Connector，但 MCP/后台核查仍访问 Kubernetes | 全消费者清单和无直连网络验收；MCP 从管理侧配置凭证，残留路径阻止 M1a 完成 | ORCH-03、18 |
 | 普通调用者绕过实例归属 | 调用 API 拒绝，但原生编辑/工作区引用可取得其他实例数据 | D2 统一调用与管理信任边界，加入同组越权场景 | ORCH-12A、03、11 |
 | 断流导致永久占用或重复副作用 | Run 长期 Accepted/Running、反复发送同一请求、历史未知阻止全部挂起 | P0 崩溃核查、派发资格和活动占用分离；人工处置有明确权限/原因 | ORCH-06、10、23A、07 |
 | 恢复使用新版本或空盘 | Definition 更新后恢复内容不同，或同名 PVC 被重新认领 | 原 Revision/存储身份核对，GC 与重绑定独占；缺失明确失败 | ORCH-12B～15A、OP-08～11 |
@@ -497,19 +505,21 @@ ORCH-18 贯穿全部里程碑，ORCH-17A 随对应能力交付，不等到 M3 �
 
 ## 实现入口与依据
 
-分析基线：Orchestrator `d20ab8e29c9364143efdae8526e1bdb6be0f9967`，Operator `443beb0347b3ae59c9432b9b512cc0dd0ad63399`，Hermes sample `39a9728257511e39ebfbac04dce8f4c91b185883`。实现前重新核对目标分支变化。
+分析基线：Orchestrator `979f438dd41f2212ef342f99f4583ba40104bd28`，Operator `fe4c94ae9757994ee53ce713ce71d266c1f9f610`，Hermes sample `39a9728257511e39ebfbac04dce8f4c91b185883`。Operator 工作区另有未提交改动；这里的 CRD 与 Connector 能力以该提交为基线。实现前重新核对目标分支变化。
 
-本次对照了 2026-10-27 更新的 Operator backlog（含 OP-21 Connector 流式调用、OP-22 镜像预拉取）。该页面是演进中的设计输入，M0 应把选定版本的契约与验收固定进两仓库；页面中的待实施要求不能当作当前 Operator 已有能力。
+Operator backlog（2026-10-27，含 OP-21 Connector 流式调用、OP-22 镜像预拉取）保留为设计输入。本次按 2026-10-29 源码核对管理 v2、invocation preview、保留工作区与 Definition 预热；M0 应把选定版本的契约与验收固定进两仓库。页面中的目标和源码中的 preview 均不能当作已交付的生产能力。
 
-- [R1 当前架构与明确的功能边界](https://github.com/chizhang21/agentrally/blob/d20ab8e29c9364143efdae8526e1bdb6be0f9967/docs/architecture.md)。实现入口：`orchestrator/internal/clusters/clients.go`、`nativeapp/application.go`、`httpapi/native.go`、`httpapi/router.go`、`toolgateway/`。
+- [R1 当前架构与明确的功能边界](https://github.com/chizhang21/agentrally/blob/979f438dd41f2212ef342f99f4583ba40104bd28/docs/architecture.md)。描述当前直连实现，目标边界以本文为准。实现入口：`orchestrator/internal/clusters/clients.go`、`nativeapp/application.go`、`httpapi/native.go`、`httpapi/router.go`、`toolgateway/`。
 
-- [R2 当前发布范围与单副本限制](https://github.com/chizhang21/agentrally/blob/d20ab8e29c9364143efdae8526e1bdb6be0f9967/SUPPORT.md)。
+- [R2 当前发布范围与单副本限制](https://github.com/chizhang21/agentrally/blob/979f438dd41f2212ef342f99f4583ba40104bd28/SUPPORT.md)。
 
-- [R3 Operator Connector v1](https://github.com/chizhang21/agentrally-operator/blob/443beb0347b3ae59c9432b9b512cc0dd0ad63399/docs/outbound-connector.md)：精确路径、方法、限制和响应不确定性。
+- [R3 Operator Connector 管理契约](https://github.com/chizhang21/agentrally-operator/blob/fe4c94ae9757994ee53ce713ce71d266c1f9f610/docs/outbound-connector.md)：当前传输路径、scoped management v2、能力矩阵、执行观测和响应不确定性。
 
-- [R4 Orchestrator 当前 Operator pin](https://github.com/chizhang21/agentrally/blob/d20ab8e29c9364143efdae8526e1bdb6be0f9967/tests/operator.lock.json)：`1beaeca9445eb70bacc2110fb988449cebba8e44`。这与分析版不同，需显式同步和验证，而不是直接判定不兼容。
+- [R4 Orchestrator 当前 Operator pin](https://github.com/chizhang21/agentrally/blob/979f438dd41f2212ef342f99f4583ba40104bd28/tests/operator.lock.json)：`1beaeca9445eb70bacc2110fb988449cebba8e44`。当前四类 schema 与上述 Operator 基线均有差异；直接更新 pin、schema、实现和测试，不保留旧版兼容路径。
 
-- R5 现有迁移与权限消费者：[MCP Secret 凭证读取](https://github.com/chizhang21/agentrally/blob/d20ab8e29c9364143efdae8526e1bdb6be0f9967/orchestrator/internal/toolgateway/service.go)、[保留的 E2B 后台核查](https://github.com/chizhang21/agentrally/blob/d20ab8e29c9364143efdae8526e1bdb6be0f9967/orchestrator/internal/e2b/reconcile.go)、[Group 授权下的原生资源操作](https://github.com/chizhang21/agentrally/blob/d20ab8e29c9364143efdae8526e1bdb6be0f9967/orchestrator/internal/httpapi/native.go)。用于定位迁移工作，不表示要恢复生产 E2B。
+- R5 当前直连与权限消费者：[MCP Secret 凭证读取](https://github.com/chizhang21/agentrally/blob/979f438dd41f2212ef342f99f4583ba40104bd28/orchestrator/internal/toolgateway/service.go)、[E2B 后台核查](https://github.com/chizhang21/agentrally/blob/979f438dd41f2212ef342f99f4583ba40104bd28/orchestrator/internal/e2b/reconcile.go)、[Group 授权下的原生资源操作](https://github.com/chizhang21/agentrally/blob/979f438dd41f2212ef342f99f4583ba40104bd28/orchestrator/internal/httpapi/native.go)。用于定位替换或删除的代码，不要求保留历史元数据，也不表示要恢复生产 E2B。
+
+- R6 Operator 当前能力边界：[invocation preview](https://github.com/chizhang21/agentrally-operator/blob/fe4c94ae9757994ee53ce713ce71d266c1f9f610/docs/invocation-protocol.md)、[管理能力 fixture](https://github.com/chizhang21/agentrally-operator/blob/fe4c94ae9757994ee53ce713ce71d266c1f9f610/tests/fixtures/connector/management-v1-v2.json)、[保留工作区与预热](https://github.com/chizhang21/agentrally-operator/blob/fe4c94ae9757994ee53ce713ce71d266c1f9f610/docs/usage.md)。scoped 创建、观察驱动启停、生产调用和数据恢复分别按自身能力与验收门控。
 
 - [A1 AWS AgentCore HTTP 协议](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-http-protocol-contract.html)：JSON/SSE、Healthy/HealthyBusy 和状态变化时间。上文业务契约借鉴它，新增幂等与错误类型是 AgentRally 自己的设计。
 
