@@ -14,8 +14,9 @@ import subprocess
 import tempfile
 import time
 import traceback
+from urllib.error import HTTPError
 from urllib.parse import urlparse
-from urllib.request import HTTPSHandler, ProxyHandler, build_opener
+from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 
 from playwright.sync_api import sync_playwright
 from processes import backend_environment, free_port, start
@@ -41,11 +42,14 @@ def ready(obj):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--kubeconfig', required=True)
-    parser.add_argument('--runtime-image', required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--runtime-image')
+    mode.add_argument('--enrollment-only', action='store_true')
     parser.add_argument('--orchestrator-binary', required=True)
     parser.add_argument('--ui-binary', required=True)
     parser.add_argument('--operator-chart', required=True)
     parser.add_argument('--connector-gateway', required=True)
+    parser.add_argument('--kubecan', action='store_true')
     parser.add_argument('--chromium')
     parser.add_argument('--output', required=True)
     args = parser.parse_args()
@@ -85,6 +89,9 @@ def main():
                            check=True, capture_output=True, timeout=30)
             assert backend != console
             env = backend_environment(directory, backend, console)
+            if args.enrollment_only:
+                env['AGENTRALLY_STORAGE_TYPE'] = 'postgresql'
+                env['AGENTRALLY_POSTGRES_DSN'] = os.environ['AGENTRALLY_E2E_POSTGRES_DSN']
             env['AGENTRALLY_CLUSTERS_FILE'] = str(clusters)
             env['AGENTRALLY_PUBLIC_TLS_ADDR'] = ':' + connector_endpoint.rsplit(':', 1)[1]
             env['AGENTRALLY_PUBLIC_TLS_CERT_FILE'] = str(cert)
@@ -120,27 +127,83 @@ def main():
                 def request(method, path, body=None, status=200, extra=None):
                     response = ctx.request.fetch(console + path, method=method, data=body,
                                                  headers={**headers, **(extra or {})})
-                    assert response.status == status, (method, path, response.status, response.text()[:300])
+                    assert response.status == status, (method, path, response.status)
                     return response.json() if status != 204 else None
 
-                issued = request('POST', '/v1/clusters/kind/connector-tokens',
-                                 {'name': 'kind-e2e'}, status=201)
-                assert issued['token'].startswith('arconn_')
-                command('-n', 'agentrally-system', 'apply', '-f', '-', data={
-                    'apiVersion': 'v1', 'kind': 'Secret',
-                    'metadata': {'name': 'agentrally-connector-credentials', 'namespace': 'agentrally-system'},
-                    'type': 'Opaque', 'stringData': {'token': issued['token'], 'ca.crt': cert.read_text()}})
-                subprocess.run(['helm', 'upgrade', 'agentrally-operator', args.operator_chart,
-                                '--kubeconfig', args.kubeconfig, '--kube-context', context,
-                                '-n', 'agentrally-system', '--reuse-values',
-                                '--set', 'connector.enabled=true', '--set-string', 'connector.id=kind',
-                                '--set-string', 'connector.endpoint=' + connector_endpoint + '/',
-                                '--set-string', 'connector.credentialsSecret=agentrally-connector-credentials',
-                                '--set-string', 'connector.caFile=/var/run/agentrally-connector/ca.crt',
-                                '--wait', '--timeout=240s'], check=True, timeout=300)
-                wait('Operator Connector online', lambda: any(
-                    item['id'] == 'kind' and item['connectionState'] == 'Online'
-                    for item in request('GET', '/v1/clusters')['items']))
+                # Pair the existing standalone release through the administrator console.
+                base = '/v1/clusters/kind'
+                system = 'agentrally-system'
+                release = 'agentrally-operator'
+                connector = 'deployment/' + release + '-connector'
+                bootstrap = 'kind-enrollment'
+                page.goto(console + '/clusters/kind')
+                page.locator('[data-action=enroll-connector]').click()
+                page.locator('#submit').click()
+                invitation = page.locator('#fields > code').inner_text()
+                assert invitation.startswith('arenroll_')
+                page.locator('#submit').click()
+                page.locator('dialog').wait_for(state='hidden')
+                command('-n', system, 'create', '-f', '-', data={
+                    'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {'name': bootstrap},
+                    'stringData': {'token': invitation, 'ca.crt': cert.read_text()}})
+                upgrade = ['helm', 'upgrade', release, args.operator_chart,
+                           '--kubeconfig', args.kubeconfig, '--kube-context', context,
+                           '-n', system, '--reset-then-reuse-values', '--wait', '--timeout=240s']
+                subprocess.run(upgrade + [
+                    '--set', 'connector.enabled=true', '--set-string', 'connector.id=kind',
+                    '--set-string', 'connector.endpoint=' + connector_endpoint + '/',
+                    '--set-string', 'connector.enrollmentSecret=' + bootstrap,
+                    '--set-string', 'connector.caFile=/var/run/agentrally-enrollment/ca.crt'],
+                    check=True, timeout=300)
+
+                def online():
+                    return any(item['id'] == 'kind' and item['connectionState'] == 'Online'
+                               for item in request('GET', '/v1/clusters')['items'])
+
+                wait('Enrolled Connector online', online)
+                tokens = request('GET', base + '/connector-tokens')['items']
+                assert len(tokens) == 1 and not tokens[0].get('revokedAt')
+                request('POST', base + '/connector-enrollments', status=409)
+                volumes = kget('-n', system, 'get', connector)['spec']['template']['spec']['volumes']
+                runtime = next(v['secret']['secretName'] for v in volumes if v['name'] == 'connector-credentials')
+
+                def saved_token():
+                    return kget('-n', system, 'get', 'secret', runtime)['data']['token']
+
+                saved = saved_token()
+                assert saved
+                # Retain the private CA but remove the one-use token before replacing the Pod.
+                command('-n', system, 'patch', 'secret', bootstrap, '--type=merge', '-p', '{"data":{"token":null}}')
+                command('-n', system, 'rollout', 'restart', connector)
+                command('-n', system, 'rollout', 'status', connector, '--timeout=180s')
+                subprocess.run(upgrade, check=True, timeout=300)
+                assert saved_token() == saved, 'runtime credential changed after upgrade'
+                wait('Reconnected without invitation after restart and upgrade', online)
+                request('GET', base + '/agent-groups')
+
+                def revoke():
+                    request('DELETE', base + '/connector-tokens/' + tokens[0]['id'], status=204)
+                    wait('Revoked Connector offline', lambda: not online())
+                    request('GET', base + '/agent-groups', status=503)
+                    # Replay after revocation rules out rejection solely due to an active token.
+                    replay = Request(connector_endpoint + '/internal/connectors/kind/enroll', method='POST',
+                                     headers={'Authorization': 'Bearer ' + invitation})
+                    try:
+                        with direct_tls.open(replay, timeout=5):
+                            raise AssertionError('consumed invitation accepted')
+                    except HTTPError as error:
+                        assert error.code == 401
+                    command('-n', system, 'rollout', 'status', 'deployment/' + release, '--timeout=30s')
+                    print('Replay rejected, management disconnected, Operator ready: passed', flush=True)
+
+                if args.kubecan:
+                    page.goto(console + '/clusters/kind/capabilities')
+                    page.get_by_text('standard', exact=True).wait_for()
+                    page.get_by_text('rancher.io/local-path', exact=True).wait_for()
+                    print('Console read the Kind StorageClass via kubecan: passed', flush=True)
+                else:
+                    assert request('GET', base + '/capabilities')['items'] == []
+                    assert online(), 'missing optional discovery marked the cluster offline'
 
                 gp = '/v1/clusters/kind/agent-groups/' + group_name
                 gui = '/clusters/kind/agent-groups/' + group_name
@@ -150,7 +213,14 @@ def main():
                     page.locator('[data-action=create-group]').click()
                     page.locator('[name=name]').fill(group_name)
                     page.locator('#submit').click(); page.locator('dialog').wait_for(state='hidden')
-                    group = request('GET', gp)['resource']; owned_uid = group['metadata']['uid']
+                    group = request('GET', gp)['resource']
+                    assert group['metadata']['uid'] == kget('get', 'agentgroup', group_name)['metadata']['uid']
+                    if args.enrollment_only:
+                        revoke()
+                        assert not errors, errors
+                        print('Kind enrollment with PostgreSQL and AgentGroup read: passed', flush=True)
+                        return
+                    owned_uid = group['metadata']['uid']
                     last_group_conditions = None
                     def group_ready():
                         nonlocal last_group_conditions
@@ -196,7 +266,8 @@ def main():
                     page.locator('[data-env-field=value][data-index="0"]').fill('v1')
                     page.locator('[name=workspaceEnabled]').check()
                     page.locator('[name=workspaceSize]').fill('1Gi')
-                    page.locator('[name=workspaceStorageClass]').select_option('standard')
+                    if args.kubecan:
+                        page.locator('[name=workspaceStorageClass]').select_option('standard')
                     page.locator('#submit').click(); page.wait_for_url('**/definitions/worker')
                     dp = gp + '/definitions/worker'
                     definition = wait('Definition publication', lambda: (lambda d: d if ready(d) else None)(request('GET', dp)['resource']))
@@ -329,7 +400,7 @@ def main():
                 except Exception:
                     # Preserve the original failure even if resource cleanup fails later.
                     traceback.print_exc()
-                    diagnostics = command('get', 'agentgroups,agentdefinitions,agentinstances,clustercapabilities', '-A', '-o', 'json', check=False)
+                    diagnostics = command('get', 'agentgroups,agentdefinitions,agentinstances', '-A', '-o', 'json', check=False)
                     (output / 'native-resources.json').write_text(diagnostics.stdout)
                     page.screenshot(path=str(output / 'native-failure.png'), full_page=True)
                     raise
@@ -368,12 +439,14 @@ def main():
                         else:
                             raise AssertionError('Group cleanup remained conflicted')
                         wait('Owned namespace cleanup', lambda: not kget('get', 'namespaces', '--field-selector=metadata.name=' + ns)['items'])
-                    request('POST', '/v1/auth/logout', status=204)
+                revoke()
+                request('POST', '/v1/auth/logout', status=204)
+                evidence['connectorEnrollmentRestartUpgradeRevoke'] = True
                 evidence['cleanedUp'] = True
                 (output / 'native-evidence.json').write_text(json.dumps(evidence, indent=2))
                 print(json.dumps(evidence), flush=True)
     finally:
-        command('-n', 'agentrally-system', 'delete', 'secret', 'agentrally-connector-credentials', '--ignore-not-found', check=False)
+        command('-n', 'agentrally-system', 'delete', 'secret', 'kind-enrollment', '--ignore-not-found', check=False)
 
 
 if __name__ == '__main__':

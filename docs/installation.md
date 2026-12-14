@@ -122,6 +122,30 @@ Use `--set ui.enabled=false` to install only the backend API. A successful
 backend `/healthz` checks SQL, not every managed cluster; `/v1/clusters` reports
 connection availability separately.
 
+## Local Connector verification
+
+Run the targeted enrollment test from the platform checkout with a local Operator checkout and the agent-sandbox v1.0.11 CRDs.
+It uses the real console and backend, a disposable Kind cluster and a temporary PostgreSQL database.
+It exercises the existing Helm release, credential reuse after restart and upgrade, Group management, revocation and replay rejection.
+It does not launch sandbox workloads.
+
+```sh
+export AGENTRALLY_OPERATOR_DIR=/path/to/agentrally-operator
+export AGENTRALLY_SANDBOX_CRD_DIR=/path/to/agent-sandbox/helm/crds
+export KIND=/path/to/kind
+make check-operator-contract
+bash scripts/test-native-kind.sh --enrollment-only
+```
+
+Use `AGENTRALLY_OPERATOR_CHART` to select a local chart archive.
+Set `AGENTRALLY_OPERATOR_IMAGE` and `AGENTRALLY_CONNECTOR_IMAGE` to tagged local images to skip builds.
+The browser uses Playwright's Chromium by default. Set `CHROMIUM` to an installed browser if necessary.
+
+To include discovery, set `AGENTRALLY_E2E_KUBECAN_CHART` to the kubecan v0.0.1 chart directory and `AGENTRALLY_E2E_KUBECAN_IMAGE` to the corresponding local image.
+The test reads the Kind StorageClass through the Connector and checks the console.
+Without kubecan, it checks that the Connector stays online with an empty inventory.
+Run `make e2e-kind` for the separate workload lifecycle suite.
+
 ## Local development
 
 Create a private connection file (do not commit it):
