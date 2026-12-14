@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "definitions": {
+    "switch": {
+      "type": "object",
+      "required": ["enabled"],
+      "properties": { "enabled": { "type": "boolean" } }
+    },
+    "web": {
+      "type": "object",
+      "properties": { "route": { "$ref": "#/definitions/switch" } }
+    }
+  },
+  "properties": {
+    "backend": {
+      "type": "object",
+      "required": ["replicaCount"],
+      "properties": {
+        "replicaCount": { "type": "integer", "const": 1 },
+        "web": { "$ref": "#/definitions/web" },
+        "auth": {
+          "type": "object",
+          "required": ["registrationEnabled", "cookieSecure"],
+          "properties": {
+            "registrationEnabled": { "type": "boolean" },
+            "cookieSecure": { "type": "boolean" },
+            "bootstrapAdmin": {
+              "type": "object",
+              "properties": { "requirePasswordChange": { "type": "boolean" } }
+            },
+            "oidc": { "$ref": "#/definitions/switch" }
+          }
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "type": { "enum": ["sqlite", "postgresql"] },
+            "sqlite": {
+              "type": "object",
+              "properties": { "persistence": { "$ref": "#/definitions/switch" } }
+            }
+          }
+        }
+      }
+    },
+    "toolGateway": {
+      "allOf": [{ "$ref": "#/definitions/switch" }],
+      "properties": { "web": { "$ref": "#/definitions/web" } }
+    },
+    "ui": {
+      "allOf": [{ "$ref": "#/definitions/switch" }],
+      "properties": {
+        "replicaCount": { "type": "integer", "minimum": 1 },
+        "web": { "$ref": "#/definitions/web" }
+      }
+    }
+  }
+}

@@ -11,8 +11,8 @@
 {{- if (.Values.backend.e2b).enabled }}
 {{- fail "E2B execution access is unavailable in this release" }}
 {{- end }}
-{{- if and (eq .Values.backend.storage.type "sqlite") (ne (int .Values.backend.replicaCount) 1) }}
-{{- fail "SQLite requires backend.replicaCount=1" }}
+{{- if ne (int .Values.backend.replicaCount) 1 }}
+{{- fail "Connector sessions are local to one backend process. Set backend.replicaCount=1" }}
 {{- end }}
 {{- if not (has .Values.backend.storage.type (list "sqlite" "postgresql")) }}
 {{- fail "storage.type must be sqlite or postgresql" }}
@@ -83,6 +83,11 @@ spec:
             - name: AGENTRALLY_TOOL_GATEWAY_ALLOWED_ORIGINS
               value: {{ .Values.toolGateway.allowedOrigins | toJson | quote }}
             {{- include "agentrally.toolGateway.syncEnv" . | nindent 12 }}
+            - name: AGENTRALLY_CREDENTIAL_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-credential-key" (include "agentrally.backend.fullname" .)) .Values.backend.credentialKeySecret | quote }}
+                  key: key
             {{- end }}
             - name: AGENTRALLY_E2B_ENABLED
               value: "false"
@@ -96,11 +101,6 @@ spec:
               value: ":{{ .Values.backend.service.port }}"
             - name: AGENTRALLY_AUTH_REGISTRATION_ENABLED
               value: {{ .Values.backend.auth.registrationEnabled | quote }}
-            - name: AGENTRALLY_CREDENTIAL_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ default (printf "%s-credential-key" (include "agentrally.backend.fullname" .)) .Values.backend.credentialKeySecret | quote }}
-                  key: key
             - name: AGENTRALLY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE
               value: {{ .Values.backend.auth.bootstrapAdmin.requirePasswordChange | quote }}
             - name: AGENTRALLY_BOOTSTRAP_ADMIN_USERNAME

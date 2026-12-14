@@ -1,13 +1,13 @@
 backend:
-  replicaCount: 1
+  replicaCount: 1 # Connector sessions and pending requests live in this process.
   # Public cluster identities. Issue Connector tokens in the administrator UI.
   clusters: []
   # Optional verified Operator chart version used in generated enrollment commands.
   connectorOperatorChartVersion: ""
   # - id: production
   #   name: Production
-  # Existing Secret containing the base64-encoded 32-byte management encryption key.
-  # Empty creates a retained Secret at installation; preserve it across database restores.
+  # Tool Gateway only. Existing Secret containing the base64-encoded 32-byte encryption key.
+  # Empty creates a retained Secret on first enablement. Preserve it across database restores.
   credentialKeySecret: ""
 
   image:

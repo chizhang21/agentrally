@@ -10,9 +10,13 @@ Console URL: https://{{ .Values.ui.web.hostname }}
 {{- end }}
 {{- end }}
 
+{{- if .Values.ui.enabled }}
 Configure backend.auth.publicURL to the exact console origin before login.
 For local HTTP, also set backend.auth.cookieSecure=false and port-forward the
 console Service.
+{{- else }}
+The console is disabled. Use the backend Service for API access.
+{{- end }}
 {{- if eq .Values.backend.storage.type "postgresql" }}
 Metadata uses your external PostgreSQL database.
 {{- else if .Values.backend.storage.sqlite.persistence.enabled }}
@@ -21,4 +25,6 @@ Metadata uses a SQLite PVC retained on uninstall.
 WARNING: SQLite uses emptyDir. Replacing the backend Pod loses accounts,
 permissions and Connector pairings. Use this mode only for disposable demos.
 {{- end }}
-Keep the credential encryption key with your database backups.
+{{- if .Values.toolGateway.enabled }}
+Keep the Tool Gateway credential encryption key with your database backups.
+{{- end }}

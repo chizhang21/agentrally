@@ -60,6 +60,8 @@ func containerEnv(t *testing.T, deployment *unstructured.Unstructured) map[strin
 		env := item.(map[string]any)
 		if value, ok := env["value"]; ok {
 			values[env["name"].(string)] = value
+		} else {
+			values[env["name"].(string)] = env["valueFrom"]
 		}
 	}
 	return values
@@ -76,23 +78,13 @@ func TestOIDCInstallationUsesSecretReferenceAndOptionalTrustedCA(t *testing.T) {
 	if env["AGENTRALLY_AUTH_OIDC_ENABLED"] != "true" || env["AGENTRALLY_AUTH_OIDC_CLIENT_ID"] != "console" || env["AGENTRALLY_AUTH_OIDC_CA_FILE"] != "/etc/agentrally/oidc-ca/ca.crt" {
 		t.Fatal("OIDC parameters not wired")
 	}
-	if _, ok := env["AGENTRALLY_AUTH_OIDC_CLIENT_SECRET"]; ok {
-		t.Fatal("client secret rendered as a literal")
-	}
-	containers, _, _ := unstructured.NestedSlice(d.Object, "spec", "template", "spec", "containers")
-	found := false
-	for _, e := range containers[0].(map[string]any)["env"].([]any) {
-		v := e.(map[string]any)
-		if v["name"] == "AGENTRALLY_AUTH_OIDC_CLIENT_SECRET" {
-			r := v["valueFrom"].(map[string]any)["secretKeyRef"].(map[string]any)
-			found = r["name"] == "oidc-client" && r["key"] == "client-secret"
-		}
-	}
-	if !found {
-		t.Fatal("client secret reference missing")
+	secret, _ := env["AGENTRALLY_AUTH_OIDC_CLIENT_SECRET"].(map[string]any)
+	ref, _, _ := unstructured.NestedStringMap(secret, "secretKeyRef")
+	if ref["name"] != "oidc-client" || ref["key"] != "client-secret" {
+		t.Fatal("expected OIDC client secret reference")
 	}
 	volumes, _, _ := unstructured.NestedSlice(d.Object, "spec", "template", "spec", "volumes")
-	found = false
+	found := false
 	for _, item := range volumes {
 		v := item.(map[string]any)
 		if v["name"] == "oidc-ca" {
@@ -196,6 +188,9 @@ func TestUpgradePreservesSelectorsAndMetadataFile(t *testing.T) {
 		}
 	}
 	d := resources["Deployment/existing-backend"]
+	if resources["Secret/existing-backend-credential-key"] == nil || containerEnv(t, d)["AGENTRALLY_CREDENTIAL_KEY"] == nil {
+		t.Fatal("Tool Gateway is missing its credential encryption key")
+	}
 	if containerEnv(t, d)["AGENTRALLY_SQLITE_PATH"] != "/var/lib/arally/arally.db" {
 		t.Fatal("upgrade changed the configured database file")
 	}
@@ -240,8 +235,11 @@ func TestUnavailableSDKAndRemovedClusterTransportAreRejected(t *testing.T) {
 func TestConnectorOnlyClusterConfigurationHasNoKubernetesCredentials(t *testing.T) {
 	resources := render(t, "demo", "--set", "backend.clusters[0].id=east,backend.clusters[0].name=East")
 	deployment := resources["Deployment/demo-backend"]
-	if deployment == nil || resources["ConfigMap/demo-backend-clusters"] == nil || resources["Secret/demo-backend-credential-key"] == nil {
+	if deployment == nil || resources["ConfigMap/demo-backend-clusters"] == nil {
 		t.Fatal("Connector installation resources missing")
+	}
+	if resources["Secret/demo-backend-credential-key"] != nil || containerEnv(t, deployment)["AGENTRALLY_CREDENTIAL_KEY"] != nil {
+		t.Fatal("Connector-only installation provisioned a Tool Gateway key")
 	}
 	config, _, _ := unstructured.NestedString(resources["ConfigMap/demo-backend-clusters"].Object, "data", "connections.json")
 	if config != `[{"id":"east","name":"East"}]` {
@@ -256,6 +254,24 @@ func TestConnectorOnlyClusterConfigurationHasNoKubernetesCredentials(t *testing.
 	for _, item := range resources {
 		if item.GetKind() == "ClusterRole" || item.GetKind() == "ClusterRoleBinding" {
 			t.Fatal("platform chart grants execution-cluster RBAC")
+		}
+	}
+}
+
+func TestChartRejectsSplitConnectorSessionsAndAmbiguousSwitches(t *testing.T) {
+	if _, err := exec.LookPath("helm"); err != nil {
+		t.Skip("chart contract checks require Helm")
+	}
+	_, source, _, _ := runtime.Caller(0)
+	chart := filepath.Join(filepath.Dir(source), "../../../charts/agentrally")
+	for _, tc := range []struct{ flag, values, field string }{
+		{"--set", "backend.storage.type=postgresql,backend.storage.postgresql.existingSecret=db,backend.replicaCount=2", "replicaCount"},
+		{"--set-string", "backend.web.route.enabled=false", "enabled"},
+		{"--set-string", "ui.enabled=false", "enabled"},
+	} {
+		out, err := exec.Command("helm", "template", "demo", chart, tc.flag, tc.values).CombinedOutput()
+		if err == nil || !strings.Contains(string(out), tc.field) {
+			t.Fatalf("expected rejection of %s: %v %s", tc.values, err, out)
 		}
 	}
 }

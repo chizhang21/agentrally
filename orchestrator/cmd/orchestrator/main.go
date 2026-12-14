@@ -141,12 +141,15 @@ func run() error {
 	compatibility.Audit = slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	// SDK execution has no production transport. Do not run its historical
 	// cleanup loop against the restricted management Connector.
-	vault, e := toolgateway.NewVault(db, os.Getenv("AGENTRALLY_CREDENTIAL_KEY"))
-	if e != nil {
-		return e
-	}
-	if gatewayConfig.Enabled && vault == nil {
-		return errors.New("tool gateway requires AGENTRALLY_CREDENTIAL_KEY")
+	var vault *toolgateway.Vault
+	if gatewayConfig.Enabled {
+		vault, e = toolgateway.NewVault(db, os.Getenv("AGENTRALLY_CREDENTIAL_KEY"))
+		if e != nil {
+			return e
+		}
+		if vault == nil {
+			return errors.New("tool gateway requires AGENTRALLY_CREDENTIAL_KEY")
+		}
 	}
 	gateway, e := toolgateway.New(db, clusterClients, gatewayConfig, vault)
 	if e != nil {
