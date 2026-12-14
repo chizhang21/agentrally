@@ -33,6 +33,8 @@ tool-gateway-test: ## Test the real MCP tool gateway integration.
 	bash scripts/test-tool-gateway.sh
 check-chart: ## Lint and render supported Helm configurations.
 	helm lint charts/agentrally
+	helm lint charts/agentrally -f examples/values/ephemeral.yaml
+	helm lint charts/agentrally -f examples/values/postgresql.yaml
 	helm template agentrally charts/agentrally -n agentrally-system >/dev/null
 	helm lint charts/agentrally --set backend.podSecurityContext.runAsUser=null,backend.podSecurityContext.fsGroup=null,ui.web.route.enabled=true
 	helm template agentrally charts/agentrally -n agentrally-system --set backend.podSecurityContext.runAsUser=null,backend.podSecurityContext.fsGroup=null,ui.web.route.enabled=true >/dev/null

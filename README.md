@@ -31,15 +31,14 @@ Install AgentRally Operator and agent-sandbox in each managed cluster first.
 The [installation guide](docs/installation.md) covers the supported Operator
 revision, cluster permissions, connections, storage and external access.
 
-Build the images for your registry and prepare a private Helm values file:
+Build the images for your registry.
 
 ```sh
 AGENTRALLY_IMAGE_PREFIX=YOUR_REGISTRY/YOUR_NAMESPACE make images push-images
-helm show values ./charts/agentrally > values.local.yaml
 ```
 
-In that file, set the image repositories, cluster connection Secret references,
-console origin and storage settings. Then install in your management cluster:
+Use the [minimal values example](docs/installation.md#build-and-deploy) for your image repositories and console origin.
+Add only public cluster IDs and names to `backend.clusters`.
 
 ```sh
 helm upgrade --install agentrally ./charts/agentrally \
@@ -48,8 +47,12 @@ helm upgrade --install agentrally ./charts/agentrally \
   --values values.local.yaml
 ```
 
-Open the configured console URL, sign in with the bootstrap administrator,
-and create an AgentGroup, an AgentDefinition and an AgentInstance.
+The default installation includes the console and a retained 1 GiB SQLite PVC.
+See [storage options](docs/installation.md#backend-metadata-storage) for disposable demos and external PostgreSQL.
+Local self-registration is off by default.
+
+Sign in as the bootstrap administrator and [pair a Connector](docs/installation.md#cluster-connections).
+Once the cluster is online, create an AgentGroup, an AgentDefinition and an AgentInstance.
 See the [usage guide](docs/usage.md) for environment variables, Secrets,
 workspace storage and lifecycle operations.
 

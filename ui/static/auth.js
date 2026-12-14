@@ -10,7 +10,7 @@ export class ConsoleAuth {
     this.api = api;
     this.onChange = onChange;
     this.session = null;
-    this.registrationEnabled = true;
+    this.registrationEnabled = false;
     this.oidc = null;
     api.onUnauthenticated = () => this.expire();
   }

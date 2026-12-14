@@ -255,6 +255,7 @@ def main():
         origins = [f'http://127.0.0.1:{server.server_port}' for server in [one, two]]
         config = root / 'gateway.json'
         env = {**backend_environment(directory, backend, console),
+            'AGENTRALLY_AUTH_REGISTRATION_ENABLED': 'true',
             'AGENTRALLY_CLUSTERS_FILE': str(connections), 'AGENTRALLY_TOOL_GATEWAY_ENABLED': 'true',
             'AGENTRALLY_CREDENTIAL_KEY': base64.b64encode(secrets.token_bytes(32)).decode(),
             'AGENTRALLY_TOOL_GATEWAY_PUBLIC_URL': 'https://tools.example',

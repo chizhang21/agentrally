@@ -12,4 +12,13 @@ Console URL: https://{{ .Values.ui.web.hostname }}
 
 Configure backend.auth.publicURL to the exact console origin before login.
 For local HTTP, also set backend.auth.cookieSecure=false and port-forward the
-console Service. SQLite PVC and bootstrap Secret are retained on uninstall.
+console Service.
+{{- if eq .Values.backend.storage.type "postgresql" }}
+Metadata uses your external PostgreSQL database.
+{{- else if .Values.backend.storage.sqlite.persistence.enabled }}
+Metadata uses a SQLite PVC retained on uninstall.
+{{- else }}
+WARNING: SQLite uses emptyDir. Replacing the backend Pod loses accounts,
+permissions and Connector pairings. Use this mode only for disposable demos.
+{{- end }}
+Keep the credential encryption key with your database backups.

@@ -83,6 +83,7 @@ def main():
     console = f'http://127.0.0.1:{console_port}'
     with tempfile.TemporaryDirectory(prefix='agentrally-platform-e2e-') as directory, ExitStack() as stack:
         env = backend_environment(directory, backend, console)
+        env['AGENTRALLY_AUTH_REGISTRATION_ENABLED'] = 'true'
         process = start(stack, args.orchestrator_binary, env, backend)
         start(stack, args.ui_binary, {**env, 'AGENTRALLY_UI_ADDR': f'127.0.0.1:{console_port}',
             'AGENTRALLY_ORCHESTRATOR_URL': backend}, console)

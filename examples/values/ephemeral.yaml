@@ -1,0 +1,6 @@
+# Disposable demo only. A new backend Pod starts with an empty database.
+backend:
+  storage:
+    sqlite:
+      persistence:
+        enabled: false

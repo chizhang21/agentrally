@@ -1,8 +1,8 @@
 # Installation
 
 Install the standalone AgentRally Operator and agent-sandbox Core and Extensions in each managed cluster.
-The Operator connects outbound to the Orchestrator over HTTPS. The backend and UI
-may run in a separate cluster; they need no execution-cluster kubeconfig or RBAC.
+The optional Connector connects outbound to the Orchestrator over HTTPS.
+The backend and UI can run in a separate cluster without execution-cluster kubeconfig or RBAC.
 
 The candidate Operator source revision is recorded in
 [the compatibility pin](../tests/operator.lock.json). Install that revision when
@@ -12,21 +12,52 @@ and integration run.
 
 ## Build and deploy
 
-Build images for your registry and generate a private values file from the chart.
-Set the image repositories, console origin and public cluster identities in that file:
+For a private registry, build the images using `AGENTRALLY_IMAGE_PREFIX=YOUR_REGISTRY/YOUR_NAMESPACE make images`.
+Make both images available to the management cluster before installing.
+Use a small override file for your image repositories and exact console origin.
+Add public cluster identities when connecting managed clusters.
+
+```yaml
+# values.local.yaml
+backend:
+  image:
+    repository: registry.example.com/team/agentrally-orchestrator
+  auth:
+    publicURL: https://console.example.com
+ui:
+  image:
+    repository: registry.example.com/team/agentrally-ui
+```
 
 ```sh
-AGENTRALLY_IMAGE_PREFIX=YOUR_REGISTRY/YOUR_NAMESPACE make images
-AGENTRALLY_IMAGE_PREFIX=YOUR_REGISTRY/YOUR_NAMESPACE make push-images
-helm show values ./charts/agentrally > values.local.yaml
-# Configure values.local.yaml before installing.
 helm upgrade --install agentrally ./charts/agentrally \
   -n agentrally-system --create-namespace -f values.local.yaml
 ```
 
-Both images use the chart's appVersion. For a custom tag, also set `backend.image.tag` and `ui.image.tag` in your
-values. SQLite requires a suitable default StorageClass or an existing PVC;
-PostgreSQL requires an existing database and DSN Secret.
+Both images use the chart's appVersion. For custom tags set `backend.image.tag` and `ui.image.tag`.
+Include your storage file on every upgrade, or use `--reset-then-reuse-values` to preserve explicit overrides.
+
+### Backend metadata storage
+
+| Use case | Add to the Helm command | What survives a Pod replacement |
+| --- | --- | --- |
+| Single backend, SQLite | No extra flags | Metadata on a retained 1 GiB PVC. Requires a suitable default StorageClass. |
+| Existing SQLite volume | `--set backend.storage.sqlite.persistence.existingClaim=NAME` | Metadata on your own PVC |
+| Disposable demo | [`-f examples/values/ephemeral.yaml`](../examples/values/ephemeral.yaml) | The backend starts with an empty database. |
+| External PostgreSQL | [`-f examples/values/postgresql.yaml`](../examples/values/postgresql.yaml) | Metadata in your own database. No backend PVC. |
+
+SQLite requires one backend replica and storage compatible with SQLite WAL. Avoid NFS.
+For PostgreSQL, provision the database and create the referenced Secret with a `dsn` key in the release namespace.
+Preserve the credential encryption key with database backups.
+
+The demo uses `emptyDir`. Replacing the backend Pod, including during upgrades, loses accounts, permissions and Connector pairings.
+The cluster-side Secret alone cannot restore a pairing. Use a separate release for demos.
+Changing storage settings does not migrate data. Review [metadata and upgrades](#metadata-and-upgrades) first.
+
+Agent workspaces are configured separately on Definitions and Instances.
+Neither the Operator nor Connector needs its own PVC.
+
+### Expose the console
 
 On OpenShift/OKD, set `backend.podSecurityContext.runAsUser` and
 `backend.podSecurityContext.fsGroup` to `null` in your private values so SCC can
@@ -53,7 +84,7 @@ Expose the **backend** `/internal/connectors/...` endpoint to the managed
 cluster over HTTPS. An OpenShift Route or Gateway HTTPRoute configured under
 `backend.web` is suitable; the UI proxy does not forward `/internal`. Use a
 hostname and certificate the Operator trusts. The endpoint must be reachable
-from the elected Operator Pod. Do not expose it over plain public HTTP.
+from the elected Connector Pod. Do not expose it over plain public HTTP.
 
 For an enrollment-capable Operator, open the cluster's **Connector credentials → Enroll Connector** panel as a platform administrator.
 Save the single-use invitation in a private file and follow the generated Helm command in the target kube context.
@@ -77,6 +108,10 @@ For GitOps, prefer `connector.enrollmentSecret` (existing Secret containing `tok
 The latter retains the invitation in Helm history.
 For a private CA, mount `ca.crt` via the enrollment Secret and set `connector.caFile=/var/run/agentrally-enrollment/ca.crt`.
 After enrollment, remove only the `token` key so that the CA remains available at restart.
+
+With a pause-capable Operator chart, change only `connector.enabled` to pause or resume management.
+Keep the original ID, endpoint and enrollment Secret name on both upgrades.
+Removing the pairing configuration can delete the runtime Secret. Revoke the credential before permanently disconnecting.
 
 Pairing authenticates the installation. It does not delegate access by Group.
 The Connector ClusterRole still permits cluster-wide get, list, create and delete on Secrets and ConfigMaps.
@@ -108,13 +143,17 @@ For manual rotation, issue a new runtime token, replace the runtime Secret's tok
 connectivity, then revoke the old token in the console. Keep only one active
 Connector worker per cluster ID. The backend currently runs one replica.
 
-Build both platform images with your own registry and install the unified chart. Configure
-`backend.auth.publicURL` to the console origin and optionally `backend.auth.apiPublicURL` to the
-backend API origin; keep secure cookies enabled for HTTPS. Bootstrap admin
-credentials are generated or read from `backend.auth.bootstrapAdminSecret`. Change the
-initial password on first login. Set `backend.auth.registrationEnabled=false`
-if account creation should be restricted to administrators. SQLite uses its own PVC; PostgreSQL uses an
-externally provisioned database and DSN Secret.
+## Accounts and access
+
+Set `backend.auth.publicURL` to the console origin and optionally `backend.auth.apiPublicURL` to the backend API origin.
+Keep secure cookies enabled for HTTPS.
+Helm generates bootstrap administrator credentials unless you provide `backend.auth.bootstrapAdminSecret`.
+Change the initial password on first login.
+
+Local account self-registration is disabled by default.
+Administrators can still create accounts and issue Connector invitations.
+To allow public signup, set `backend.auth.registrationEnabled=true` or `AGENTRALLY_AUTH_REGISTRATION_ENABLED=true` for a standalone backend.
+On upgrade, review any explicit `true` from an older values file. Disabling signup preserves existing accounts.
 
 The platform chart installs the UI by default and computes its backend Service
 origin automatically. Set `ui.orchestrator.url` only to override that origin.
@@ -126,7 +165,7 @@ connection availability separately.
 
 Run the targeted enrollment test from the platform checkout with a local Operator checkout and the agent-sandbox v1.0.11 CRDs.
 It uses the real console and backend, a disposable Kind cluster and a temporary PostgreSQL database.
-It exercises the existing Helm release, credential reuse after restart and upgrade, Group management, revocation and replay rejection.
+It exercises the existing Helm release, credential reuse after restart, upgrade, pause and resume, Group management, revocation and replay rejection.
 It does not launch sandbox workloads.
 
 ```sh
@@ -239,13 +278,9 @@ ID Tokens and enforces S256.
 ## E2B execution availability
 
 This release has no cluster execution transport, so E2B sandbox admission,
-commands and file access are unavailable. Keep `backend.e2b.enabled=false`;
-Helm rejects attempts to enable it. Manual `AGENTRALLY_E2B_ENABLED=true`
-configuration also fails startup explicitly. The retained protocol/runtime tests
-are development checks, rather than an available deployment profile.
-
-The management Connector does not supply the E2B execution transport. SDK
-admission and execution remain unavailable in this release.
+commands and file access are unavailable.
+The chart omits E2B from its values and rejects legacy overrides that enable it.
+Manual `AGENTRALLY_E2B_ENABLED=true` configuration also fails startup.
 
 ## Optional MCP tool gateway
 

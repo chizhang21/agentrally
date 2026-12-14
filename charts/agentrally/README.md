@@ -9,11 +9,16 @@ helm upgrade --install agentrally ./charts/agentrally -n agentrally-system --cre
   -f values.local.yaml
 ```
 
-Generate a private values file with `helm show values ./charts/agentrally > values.local.yaml`. Set
+Keep only your overrides in `values.local.yaml`. Set
 `backend.auth.publicURL` to the exact browser origin. Cluster entries contain
 public IDs and names only; the Operator connects to the backend using a token
-issued in the administrator console. SQLite uses a retained PVC; PostgreSQL uses an
-externally provisioned database and DSN Secret.
+issued in the administrator console.
+
+SQLite defaults to a retained 1 GiB PVC.
+For a disposable demo use [ephemeral.yaml](../../examples/values/ephemeral.yaml).
+Replacing the backend Pod discards accounts, permissions and cluster pairings in that mode.
+For an external database use [postgresql.yaml](../../examples/values/postgresql.yaml) and an existing DSN Secret.
+Include the same overrides on every upgrade. Changing storage settings does not migrate data.
 
 | Value | Purpose |
 | --- | --- |
@@ -21,6 +26,7 @@ externally provisioned database and DSN Secret.
 | `backend.clusters` | Public cluster IDs and display names |
 | `backend.credentialKeySecret` | Optional existing Secret containing the management credential encryption key; otherwise a retained Secret is generated |
 | `backend.auth` | Bootstrap account, trusted origins and secure-cookie settings |
+| `backend.auth.registrationEnabled` | Local account self-registration, off by default. Independent of Connector enrollment. |
 | `backend.auth.oidc` | Optional standard OIDC login: issuer, client ID, Secret reference, scopes, display name and private CA |
 | `backend.storage` | SQLite persistence or PostgreSQL DSN Secret |
 | `ui.enabled` | Defaults to true; false deploys only the backend |
@@ -36,7 +42,6 @@ Long release names receive a stable hash before component suffixes.
 
 Public exposure is disabled by default. Route/HTTPRoute values do not create a
 Gateway, provision certificates or install an ingress controller. Externally
-managed Secret/PVC references are retained. Generated bootstrap Secret and
-SQLite PVC also remain after uninstall.
+managed Secret/PVC references are retained. Generated bootstrap and credential key Secrets and the default SQLite PVC remain after uninstall.
 
 [Installation and upgrades](../../docs/installation.md) · [Values](values.yaml)

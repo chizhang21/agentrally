@@ -1,0 +1,6 @@
+# Provision PostgreSQL separately. Store its DSN under key dsn in this Secret.
+backend:
+  storage:
+    type: postgresql
+    postgresql:
+      existingSecret: agentrally-postgresql

@@ -10,9 +10,6 @@ backend:
   # Empty creates a retained Secret at installation; preserve it across database restores.
   credentialKeySecret: ""
 
-  # SDK execution is unavailable until an execution transport is implemented.
-  e2b:
-    enabled: false
   image:
     repository: agentrally-orchestrator
     tag: "" # Defaults to the unified chart appVersion.
@@ -51,7 +48,7 @@ backend:
     bootstrapAdmin:
       username: agentrally-admin
       requirePasswordChange: true
-    registrationEnabled: true
+    registrationEnabled: false # Allow self-registration only by explicit opt-in.
     publicURL: "" # Trusted browser origin: optional console or the standalone API origin
     apiPublicURL: "" # Additional exact API origin for same-origin Swagger UI requests
     cookieSecure: true
@@ -69,12 +66,13 @@ backend:
   # Deployment and Service selector; keep stable for an installed release.
   workloadSelectorName: agentrally-orchestrator
 
+  # Defaults to a retained 1Gi PVC. See examples/values/ for disposable or external storage.
   storage:
     type: sqlite # sqlite | postgresql
     sqlite:
       path: /var/lib/agentrally/agentrally.db
       persistence:
-        enabled: true
+        enabled: true # false uses emptyDir and loses all metadata on Pod replacement.
         existingClaim: ""
         storageClass: "" # Cluster default; choose local/Block, never NFS for SQLite WAL.
         size: 1Gi

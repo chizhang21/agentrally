@@ -28,6 +28,13 @@ def main():
         assert '/clusters/{clusterId}/agent-groups/{groupName}/definitions' in document['paths']
         assert '/clusters/{clusterId}/agent-groups/{groupName}/instances' in document['paths']
         assert urlopen(base + '/docs/').status == 200
+        assert json.load(urlopen(base + '/v1/auth/config'))['registrationEnabled'] is False
+        signup = json.dumps({'username': 'visitor', 'password': 'visitor-test-password'}).encode()
+        try:
+            urlopen(Request(base + '/v1/auth/register', signup, {'Content-Type': 'application/json', 'Origin': base}))
+            raise AssertionError('self-registration was allowed without opting in')
+        except HTTPError as error:
+            assert error.code == 403 and b'REGISTRATION_DISABLED' in error.read()
         credentials = json.dumps({'username': 'admin', 'password': 'platform-e2e-test-password'}).encode()
         login = json.load(urlopen(Request(base + '/v1/auth/login', credentials, {'Content-Type': 'application/json'})))
         headers = {'Authorization': 'Bearer ' + login['token']}

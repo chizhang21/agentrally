@@ -8,8 +8,8 @@
 {{- fail "OIDC requires auth.cookieSecure=true and HTTPS auth.publicURL/oidc.issuerURL" }}
 {{- end }}
 {{- end }}
-{{- if .Values.backend.e2b.enabled }}
-{{- fail "E2B execution access is unavailable in this release; keep backend.e2b.enabled=false" }}
+{{- if (.Values.backend.e2b).enabled }}
+{{- fail "E2B execution access is unavailable in this release" }}
 {{- end }}
 {{- if and (eq .Values.backend.storage.type "sqlite") (ne (int .Values.backend.replicaCount) 1) }}
 {{- fail "SQLite requires backend.replicaCount=1" }}
@@ -85,7 +85,7 @@ spec:
             {{- include "agentrally.toolGateway.syncEnv" . | nindent 12 }}
             {{- end }}
             - name: AGENTRALLY_E2B_ENABLED
-              value: {{ .Values.backend.e2b.enabled | quote }}
+              value: "false"
             {{- if .Values.backend.clusters }}
             - name: AGENTRALLY_CONNECTOR_OPERATOR_CHART_VERSION
               value: {{ .Values.backend.connectorOperatorChartVersion | default "" | quote }}

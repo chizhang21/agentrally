@@ -92,6 +92,9 @@ def main():
             if args.enrollment_only:
                 env['AGENTRALLY_STORAGE_TYPE'] = 'postgresql'
                 env['AGENTRALLY_POSTGRES_DSN'] = os.environ['AGENTRALLY_E2E_POSTGRES_DSN']
+            else:
+                # The full workflow creates an outsider to verify access boundaries.
+                env['AGENTRALLY_AUTH_REGISTRATION_ENABLED'] = 'true'
             env['AGENTRALLY_CLUSTERS_FILE'] = str(clusters)
             env['AGENTRALLY_PUBLIC_TLS_ADDR'] = ':' + connector_endpoint.rsplit(':', 1)[1]
             env['AGENTRALLY_PUBLIC_TLS_CERT_FILE'] = str(cert)
@@ -180,6 +183,17 @@ def main():
                 assert saved_token() == saved, 'runtime credential changed after upgrade'
                 wait('Reconnected without invitation after restart and upgrade', online)
                 request('GET', base + '/agent-groups')
+
+                # Pause the management channel without forgetting the paired installation.
+                subprocess.run(upgrade + ['--set', 'connector.enabled=false'], check=True, timeout=300)
+                wait('Paused Connector offline', lambda: not online())
+                assert not command('-n', system, 'get', connector, '--ignore-not-found', '-o', 'name').stdout.strip()
+                assert saved_token() == saved, 'pausing the Connector lost its pairing'
+                subprocess.run(upgrade + ['--set', 'connector.enabled=true'], check=True, timeout=300)
+                wait('Resumed Connector online without invitation', online)
+                assert saved_token() == saved, 'resuming the Connector replaced its credential'
+                request('GET', base + '/agent-groups')
+                print('Connector pause and resume without re-enrollment: passed', flush=True)
 
                 def revoke():
                     request('DELETE', base + '/connector-tokens/' + tokens[0]['id'], status=204)

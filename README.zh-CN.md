@@ -24,14 +24,14 @@ AgentRally Operator 与 [agent-sandbox](https://github.com/kubernetes-sigs/agent
 先在每个托管集群安装 AgentRally Operator 和 agent-sandbox。
 [安装指南](docs/installation.md) 包含兼容的 Operator 版本、集群权限、连接、存储和外部访问配置。
 
-为自己的镜像仓库构建镜像，并生成私有 Helm values 文件：
+为自己的镜像仓库构建镜像。
 
 ```sh
 AGENTRALLY_IMAGE_PREFIX=YOUR_REGISTRY/YOUR_NAMESPACE make images push-images
-helm show values ./charts/agentrally > values.local.yaml
 ```
 
-在该文件中配置镜像仓库、集群连接 Secret 引用、控制台地址和存储，再安装到管理集群：
+参照[最小配置示例](docs/installation.md#build-and-deploy)在 `values.local.yaml` 中填写镜像仓库和控制台地址。
+`backend.clusters` 只填写集群 ID 和名称。
 
 ```sh
 helm upgrade --install agentrally ./charts/agentrally \
@@ -40,7 +40,12 @@ helm upgrade --install agentrally ./charts/agentrally \
   --values values.local.yaml
 ```
 
-打开配置的控制台地址，以初始管理员账号登录，然后创建 AgentGroup、AgentDefinition 和 AgentInstance。
+默认安装控制台，并为 SQLite 创建 1 GiB 的 PVC。卸载时保留该卷。
+临时体验和外部 PostgreSQL 可选用[其他存储配置](docs/installation.md#backend-metadata-storage)。
+用户自主注册默认关闭。
+
+用初始管理员账号登录控制台，[配对 Connector](docs/installation.md#cluster-connections)。
+集群上线后即可创建 AgentGroup、AgentDefinition 和 AgentInstance。
 环境变量、Secret、工作区存储和生命周期操作见[使用指南](docs/usage.md)。
 
 控制台可选，设置 `ui.enabled=false` 即可只安装管理 API。
