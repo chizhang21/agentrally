@@ -134,6 +134,47 @@ func newRuntimeToken(clusterID, name string) (string, metadata.ConnectorToken, e
 	return value, token, nil
 }
 
+// IssueEnrollment creates an installation credential, never a polling credential.
+func (b *Broker) IssueEnrollment(ctx context.Context, cluster string) (string, time.Time, error) {
+	b.mu.Lock()
+	_, exists := b.sessions[cluster]
+	b.mu.Unlock()
+	if !exists {
+		return "", time.Time{}, metadata.ErrNotFound
+	}
+	var raw [32]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", time.Time{}, err
+	}
+	value := "arenroll_" + base64.RawURLEncoding.EncodeToString(raw[:])
+	expires := time.Now().UTC().Truncate(time.Second).Add(15 * time.Minute)
+	if err := b.Store.SetEnrollment(ctx, cluster, tokenHash(value), expires); err != nil {
+		return "", time.Time{}, err
+	}
+	return value, expires, nil
+}
+
+func (b *Broker) Enroll(ctx context.Context, cluster, invitation string) (string, error) {
+	b.mu.Lock()
+	_, exists := b.sessions[cluster]
+	b.mu.Unlock()
+	if !exists || len(invitation) != len("arenroll_")+43 || !strings.HasPrefix(invitation, "arenroll_") {
+		return "", ErrUnauthorized
+	}
+	value, token, err := newRuntimeToken(cluster, "enrolled-connector")
+	if err != nil {
+		return "", err
+	}
+	err = b.Store.ExchangeEnrollment(ctx, tokenHash(invitation), token)
+	if errors.Is(err, metadata.ErrNotFound) {
+		return "", ErrUnauthorized
+	}
+	if err != nil {
+		return "", err
+	}
+	return value, nil
+}
+
 func (b *Broker) Tokens(ctx context.Context, clusterID string) ([]metadata.ConnectorToken, error) {
 	return b.Store.ConnectorTokens(ctx, clusterID)
 }

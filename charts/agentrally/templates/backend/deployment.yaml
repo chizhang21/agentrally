@@ -87,6 +87,8 @@ spec:
             - name: AGENTRALLY_E2B_ENABLED
               value: {{ .Values.backend.e2b.enabled | quote }}
             {{- if .Values.backend.clusters }}
+            - name: AGENTRALLY_CONNECTOR_OPERATOR_CHART_VERSION
+              value: {{ .Values.backend.connectorOperatorChartVersion | default "" | quote }}
             - name: AGENTRALLY_CLUSTERS_FILE
               value: /etc/agentrally/connections/connections.json
             {{- end }}

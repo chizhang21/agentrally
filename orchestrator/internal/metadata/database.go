@@ -155,6 +155,7 @@ func (d *Database) migrate(ctx context.Context) error {
 			`CREATE INDEX IF NOT EXISTS oidc_login_attempts_expiry ON oidc_login_attempts(expires_at)`,
 			`CREATE TABLE IF NOT EXISTS native_agent_groups (id TEXT PRIMARY KEY, version BIGINT NOT NULL, created_at TEXT NOT NULL, spec TEXT NOT NULL)`,
 			`CREATE TABLE IF NOT EXISTS connector_tokens (id TEXT PRIMARY KEY, cluster_id TEXT NOT NULL, name TEXT NOT NULL, prefix TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at BIGINT NOT NULL, revoked_at BIGINT)`,
+			`CREATE TABLE IF NOT EXISTS connector_enrollments (cluster_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, expires_at BIGINT NOT NULL, consumed_at BIGINT)`,
 			`CREATE INDEX IF NOT EXISTS connector_tokens_cluster ON connector_tokens(cluster_id)`,
 			`CREATE TABLE IF NOT EXISTS connector_operations (id TEXT PRIMARY KEY, cluster_id TEXT NOT NULL, method TEXT NOT NULL, resource TEXT NOT NULL, target TEXT NOT NULL, request_hash TEXT NOT NULL, state TEXT NOT NULL, status INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL)`,
 			`CREATE INDEX IF NOT EXISTS connector_operations_cluster ON connector_operations(cluster_id,created_at)`,

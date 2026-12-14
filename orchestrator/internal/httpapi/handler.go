@@ -21,16 +21,17 @@ import (
 )
 
 type Server struct {
-	Store                *store.Store
-	Clusters             clusters.Registry
-	Connector            *connector.Broker
-	Auth                 *auth.Service
-	CookieSecure         bool
-	PublicURL            string
-	APIPublicURL         string
-	E2B                  *e2b.Service
-	ToolGateway          *toolgateway.Service
-	RegistrationDisabled bool
+	Store                         *store.Store
+	Clusters                      clusters.Registry
+	Connector                     *connector.Broker
+	Auth                          *auth.Service
+	CookieSecure                  bool
+	PublicURL                     string
+	APIPublicURL                  string
+	ConnectorOperatorChartVersion string
+	E2B                           *e2b.Service
+	ToolGateway                   *toolgateway.Service
+	RegistrationDisabled          bool
 }
 
 func (s *Server) Handler() http.Handler {

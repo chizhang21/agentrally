@@ -10,6 +10,7 @@ The resource API uses administrator-chosen cluster IDs and native Kubernetes nam
 | --- | --- |
 | `GET /v1/clusters` | Configured connection availability; no credentials |
 | `GET /v1/clusters/{clusterId}/capabilities` | Native ClusterCapabilities inventory |
+| `POST /v1/clusters/{clusterId}/connector-enrollments` | Administrator issues a single-use 15-minute invitation for this cluster; exchange at `POST /internal/connectors/{clusterId}/enroll` using Bearer auth, no body |
 | `GET/POST/DELETE /v1/clusters/{clusterId}/connector-tokens[/{tokenId}]` | Administrator token metadata, one-time issue and revocation for the outbound Operator Connector |
 | `GET/POST .../agent-groups` | List authorized groups / create native group with Owner grant |
 | `GET/PUT/DELETE .../agent-groups/{groupName}` | Read / replace policy / request deletion (Owner) |

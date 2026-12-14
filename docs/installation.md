@@ -55,7 +55,26 @@ cluster over HTTPS. An OpenShift Route or Gateway HTTPRoute configured under
 hostname and certificate the Operator trusts. The endpoint must be reachable
 from the elected Operator Pod. Do not expose it over plain public HTTP.
 
-Use the existing administrator `POST /v1/clusters/{clusterId}/connector-tokens` endpoint still issues a runtime token directly.
+For an enrollment-capable Operator, open the cluster's **Connector credentials → Enroll Connector** panel as a platform administrator.
+Save the single-use invitation in a private file and follow the generated Helm command in the target kube context.
+Set `backend.connectorOperatorChartVersion` to a tested enrollment-capable chart to pin the generated command.
+If unset, the command requires `OPERATOR_VERSION` rather than guessing a released version.
+Set `ENROLLMENT_FILE` to the private invitation file path.
+Use `OPERATOR_RELEASE` and `OPERATOR_NAMESPACE` for nondefault installations.
+The command uses the configured cluster ID and `backend.auth.apiPublicURL`; if there is no HTTPS API origin, set `CONNECTOR_ENDPOINT` to the trusted, externally reachable backend URL.
+
+The invitation expires after 15 minutes. It cannot submit responses or retrieve management requests.
+The elected Connector exchanges it once for a cluster-bound runtime token and stores it in a named Secret.
+The backend stores only credential hashes. A registration is not proof of connectivity: wait for **Online**.
+Generating another invitation invalidates the previous unused one. Pending invitations are not exported in platform backups.
+An active runtime credential blocks a replacement enrollment until explicitly revoked.
+If the first response is lost, revoke the issued credential and generate a fresh invitation. The backend never replays its plaintext.
+Revoking a credential stops remote management, not the local workloads.
+
+For GitOps, prefer `connector.enrollmentSecret` (existing Secret containing `token`) instead of `--set-file connector.enrollmentToken`.
+The latter retains the invitation in Helm history. For a private CA, mount `ca.crt` via the enrollment Secret and set `connector.caFile=/var/run/agentrally-enrollment/ca.crt`.
+
+**Older Operators / manual rotation:** the existing administrator `POST /v1/clusters/{clusterId}/connector-tokens` endpoint still issues a runtime token directly.
 Copy it once into the Operator release namespace. For example:
 
 ```sh

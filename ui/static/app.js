@@ -702,10 +702,12 @@ function render() {
           ) +
             notice(
               t(
-                "Issue a token here, then place it in the Operator installation Secret. Token values are shown once.",
+                "Enroll a new installation or revoke its active runtime credential before replacing it.",
               ),
             ),
-          button("issue-connector-token", "Issue connector token"),
+          state.connectorTokens.some((item) => !item.revokedAt)
+            ? button("issue-connector-token", "Issue connector token")
+            : button("enroll-connector", "Enroll Connector"),
         );
       }
     } else {
@@ -1516,6 +1518,55 @@ async function handle(action, name) {
     });
   }
   if (action === "refresh") return refresh();
+  if (action === "enroll-connector") {
+    const cluster = route.clusterId;
+    return modal(
+      "Enroll Connector",
+      notice(
+        t(
+          "Generate a single-use enrollment token for this cluster. This replaces any pending invitation.",
+        ),
+      ),
+      async () => {
+        const result = await api.request(
+          `/v1/clusters/${encodeURIComponent(cluster)}/connector-enrollments`,
+          { method: "POST" },
+        );
+        const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
+        const endpoint = result.endpoint?.startsWith("https://")
+          ? quote(result.endpoint)
+          : '"${CONNECTOR_ENDPOINT:?set the backend HTTPS URL}"';
+        const command = [
+          'helm upgrade --install "${OPERATOR_RELEASE:-agentrally-operator}" oci://ghcr.io/chizhang21/helm/agentrally-operator',
+          "--version " +
+            (result.operatorChartVersion
+              ? quote(result.operatorChartVersion)
+              : '"${OPERATOR_VERSION:?set a compatible chart version}"'),
+          '-n "${OPERATOR_NAMESPACE:-agentrally-system}" --create-namespace --reset-then-reuse-values',
+          "--set connector.enabled=true --set-string connector.id=" +
+            quote(result.clusterId),
+          "--set-string connector.endpoint=" + endpoint,
+          "--set-string connector.credentialsSecret= --set-string connector.enrollmentSecret=",
+          '--set-file connector.enrollmentToken="${ENROLLMENT_FILE:?set private token file path}" --wait',
+        ].join(" ");
+        $("fields").innerHTML =
+          notice(t("Save this token to a private file. Do not commit it.")) +
+          code(result.token) +
+          notice(t("Enrollment expires") + ": " + result.expiresAt) +
+          notice(
+            t(
+              "Verify your kubectl context, Operator release and namespace before running Helm.",
+            ),
+          ) +
+          "<pre>" +
+          code(command) +
+          "</pre>";
+        $("submit").textContent = t("Done");
+        onSave = async () => true;
+        return false;
+      },
+    );
+  }
   if (action === "issue-connector-token") {
     const path = `/v1/clusters/${encodeURIComponent(route.clusterId)}/connector-tokens`;
     return modal(

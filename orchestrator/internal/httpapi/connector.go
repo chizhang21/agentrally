@@ -15,12 +15,64 @@ func (s *Server) connectorRoutes(mux *gin.Engine) {
 	if s.Connector == nil {
 		return
 	}
+	mux.POST("/internal/connectors/:clusterId/enroll", httpHandler(s.connectorEnroll))
+	mux.POST("/v1/clusters/:clusterId/connector-enrollments", httpHandler(s.issueEnrollment))
 	mux.GET("/internal/connectors/:clusterId/requests", httpHandler(s.connectorPoll))
 	mux.POST("/internal/connectors/:clusterId/responses", httpHandler(s.connectorResponse))
 	base := "/v1/clusters/:clusterId/connector-tokens"
 	get(mux, base, s.connectorTokens)
 	mux.POST(base, httpHandler(s.connectorTokens))
 	mux.DELETE(base+"/:tokenId", httpHandler(s.connectorTokens))
+}
+
+func (s *Server) issueEnrollment(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if !current(r).PlatformAdmin {
+		fail(w, 403, "FORBIDDEN", "Administrator access is required")
+		return
+	}
+	if r.URL.RawQuery != "" || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
+		fail(w, 400, "INVALID_REQUEST", "Invitation issuance accepts no query or body")
+		return
+	}
+	cluster := r.PathValue("clusterId")
+	if s.Clusters[cluster] == nil {
+		problem(w, metadata.ErrNotFound)
+		return
+	}
+	value, expires, err := s.Connector.IssueEnrollment(r.Context(), cluster)
+	if errors.Is(err, metadata.ErrConflict) {
+		fail(w, 409, "ALREADY_REGISTERED", "Revoke existing runtime credentials before pairing a replacement")
+		return
+	}
+	if err != nil {
+		problem(w, err)
+		return
+	}
+	reply(w, 201, map[string]any{"clusterId": cluster, "endpoint": s.APIPublicURL, "operatorChartVersion": s.ConnectorOperatorChartVersion, "token": value, "expiresAt": expires})
+}
+
+func (s *Server) connectorEnroll(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.RawQuery != "" || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
+		fail(w, 400, "INVALID_REQUEST", "Enrollment accepts no query or body")
+		return
+	}
+	bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		fail(w, 401, "UNAUTHENTICATED", "Enrollment credential required")
+		return
+	}
+	value, err := s.Connector.Enroll(r.Context(), r.PathValue("clusterId"), bearer)
+	if errors.Is(err, connector.ErrUnauthorized) {
+		fail(w, 401, "UNAUTHENTICATED", "Enrollment rejected")
+		return
+	}
+	if err != nil {
+		fail(w, 503, "CONNECTOR_UNAVAILABLE", "Enrollment unavailable")
+		return
+	}
+	reply(w, 201, map[string]string{"token": value})
 }
 
 func (s *Server) connectorAuthenticate(w http.ResponseWriter, r *http.Request) bool {

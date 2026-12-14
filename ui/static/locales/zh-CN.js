@@ -541,6 +541,16 @@ export default {
   "Enter a credential value": "请输入凭证值",
   "Leave the credential blank to keep the current value. Enter a new value to rotate it.":
     "留空以保留现有凭证；输入新值可轮换凭证。",
+  "Enroll Connector": "注册 Connector",
+  "Generate a single-use enrollment token for this cluster. This replaces any pending invitation.":
+    "为此集群生成单次有效的注册令牌，新令牌将替换未使用的旧令牌。",
+  "Save this token to a private file. Do not commit it.":
+    "将此令牌保存到私有文件，不要提交到代码仓库。",
+  "Enrollment expires": "注册令牌到期时间",
+  "Verify your kubectl context, Operator release and namespace before running Helm.":
+    "执行 Helm 前，请确认 kubectl 上下文、Operator release 和命名空间。",
+  "Enroll a new installation or revoke its active runtime credential before replacing it.":
+    "注册新安装；替换已有安装前须先撤销其运行凭据。",
   "Connector credentials": "Connector 凭证",
   "Token prefix": "令牌前缀",
   "Issue connector token": "签发 Connector 令牌",

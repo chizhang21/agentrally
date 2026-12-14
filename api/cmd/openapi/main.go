@@ -132,6 +132,7 @@ func main() {
 	add("/users/{username}/password", "post", "Reset password (administrator)", ref("User"), ref("PasswordReset"), "200", false)
 	add("/clusters", "get", "List administrator-configured connections", list(ref("Cluster")), nil, "200", false)
 	add("/clusters/{clusterId}/capabilities", "get", "Read native capability inventory", list(ref("ClusterCapabilities")), nil, "200", false)
+	add("/clusters/{clusterId}/connector-enrollments", "post", "Issue a single-use 15-minute Connector enrollment token (administrator)", schema{"type": "object", "properties": schema{"clusterId": schema{"type": "string"}, "endpoint": schema{"type": "string"}, "operatorChartVersion": schema{"type": "string"}, "token": schema{"type": "string"}, "expiresAt": schema{"type": "string", "format": "date-time"}}}, nil, "201", false)
 	tokenBase := "/clusters/{clusterId}/connector-tokens"
 	add(tokenBase, "get", "List Operator Connector credential metadata (administrator)", list(ref("ConnectorToken")), nil, "200", false)
 	add(tokenBase, "post", "Issue a revocable runtime token for manual installation or rotation (administrator)", schema{"type": "object", "properties": schema{"token": schema{"type": "string", "writeOnly": true}, "credential": ref("ConnectorToken")}}, ref("ConnectorTokenIssue"), "201", false)

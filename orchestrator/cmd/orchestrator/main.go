@@ -152,7 +152,7 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	handler := (&httpapi.Server{Store: repository, Clusters: clusterClients, Connector: connectorBroker, Auth: accounts, E2B: compatibility, ToolGateway: gateway, CookieSecure: os.Getenv("AGENTRALLY_AUTH_COOKIE_SECURE") != "false", PublicURL: publicURL, APIPublicURL: apiPublicURL, RegistrationDisabled: os.Getenv("AGENTRALLY_AUTH_REGISTRATION_ENABLED") == "false"}).Handler()
+	handler := (&httpapi.Server{Store: repository, Clusters: clusterClients, Connector: connectorBroker, ConnectorOperatorChartVersion: os.Getenv("AGENTRALLY_CONNECTOR_OPERATOR_CHART_VERSION"), Auth: accounts, E2B: compatibility, ToolGateway: gateway, CookieSecure: os.Getenv("AGENTRALLY_AUTH_COOKIE_SECURE") != "false", PublicURL: publicURL, APIPublicURL: apiPublicURL, RegistrationDisabled: os.Getenv("AGENTRALLY_AUTH_REGISTRATION_ENABLED") == "false"}).Handler()
 	server := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	servers := []*http.Server{server}
 	if gatewayConfig.Enabled {

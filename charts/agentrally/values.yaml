@@ -2,6 +2,8 @@ backend:
   replicaCount: 1
   # Public cluster identities. Issue Connector tokens in the administrator UI.
   clusters: []
+  # Optional verified Operator chart version used in generated enrollment commands.
+  connectorOperatorChartVersion: ""
   # - id: production
   #   name: Production
   # Existing Secret containing the base64-encoded 32-byte management encryption key.

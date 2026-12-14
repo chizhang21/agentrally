@@ -58,6 +58,9 @@ func TestConnectorCredentialIssuanceAuthorizationAndRevocation(t *testing.T) {
 	member.server.Connector = connector.New(member.server.Store.Repository.(*metadata.Database))
 	member.server.Connector.Register("east")
 	member.handler = member.server.Handler()
+	if out := member.request("POST", "/v1/clusters/east/connector-enrollments", "", ""); out.Code != 403 {
+		t.Fatal("non-administrator issued an enrollment invitation", out.Code)
+	}
 	if out := member.request("POST", base, `{"name":"unauthorized"}`, ""); out.Code != 403 {
 		t.Fatal("non-administrator issued Connector token", out.Code)
 	}

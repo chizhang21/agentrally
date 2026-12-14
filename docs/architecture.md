@@ -69,7 +69,8 @@ clusters. There is no additional execution-access chart in this repository.
 
 - Cluster: stable administrator-chosen DNS label and display name loaded from
   `AGENTRALLY_CLUSTERS_FILE`. The Operator polls outbound with a cluster-bound
-  runtime bearer token.
+  runtime bearer token. New Connectors can exchange a 15-minute single-use invitation
+  for the runtime credential. An active credential blocks replacement enrollment.
   The backend stores only credential hashes. Administrators can revoke a runtime
   credential without removing the workloads. Changing configured cluster identities requires a backend restart.
 - AgentGroup: cluster-scoped `arally.io/v1alpha1`, native name, immutable

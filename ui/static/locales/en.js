@@ -555,6 +555,16 @@ export default {
   "Enter a credential value": "Enter a credential value",
   "Leave the credential blank to keep the current value. Enter a new value to rotate it.":
     "Leave the credential blank to keep the current value. Enter a new value to rotate it.",
+  "Enroll Connector": "Enroll Connector",
+  "Generate a single-use enrollment token for this cluster. This replaces any pending invitation.":
+    "Generate a single-use enrollment token for this cluster. This replaces any pending invitation.",
+  "Save this token to a private file. Do not commit it.":
+    "Save this token to a private file. Do not commit it.",
+  "Enrollment expires": "Enrollment expires",
+  "Verify your kubectl context, Operator release and namespace before running Helm.":
+    "Verify your kubectl context, Operator release and namespace before running Helm.",
+  "Enroll a new installation or revoke its active runtime credential before replacing it.":
+    "Enroll a new installation or revoke its active runtime credential before replacing it.",
   "Connector credentials": "Connector credentials",
   "Token prefix": "Token prefix",
   "Issue connector token": "Issue connector token",
