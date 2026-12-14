@@ -10,6 +10,16 @@ reproducing platform validation; PR and release workflows verify its CRD contrac
 and execution lifecycle. A different Operator revision requires a fresh contract
 and integration run.
 
+| Local verification input | Scope |
+| --- | --- |
+| Operator source pinned in `tests/operator.lock.json` | Native CRD schemas and the outbound management protocol |
+| Local Operator chart `0.0.7-rc.2` | Enrollment, retained runtime Secret, pause and resume |
+| agent-sandbox `v1.0.11` | Sandbox and PVC lifecycle |
+| Optional kubecan `v0.0.1` | Class discovery |
+
+The candidate chart is local. For local testing, use its archive directly in the Operator Helm command.
+Keep `backend.connectorOperatorChartVersion` empty until the corresponding chart is available in your registry.
+
 ## Build and deploy
 
 For a private registry, build the images using `AGENTRALLY_IMAGE_PREFIX=YOUR_REGISTRY/YOUR_NAMESPACE make images`.
@@ -141,7 +151,16 @@ its Connector RBAC and does not install resources in the management cluster.
 The connection becomes **Online** when its elected replica polls successfully.
 For manual rotation, issue a new runtime token, replace the runtime Secret's token, confirm
 connectivity, then revoke the old token in the console. Keep only one active
-Connector worker per cluster ID. The backend currently runs one replica.
+Connector worker per cluster ID.
+The chart requires one backend replica for both SQLite and PostgreSQL because polling sessions and pending work live in memory.
+Use YAML booleans or `--set` for switches. Quoted strings such as `"false"` fail validation.
+
+| Symptom | Action |
+| --- | --- |
+| Pairing failed but the console shows an active credential | Revoke it, then issue a new invitation. A consumed invitation cannot recover a lost token. |
+| Poll returns HTTP 401 | Check the cluster ID and runtime Secret against the active credential. A revoked token requires explicit rotation or pairing. |
+| Poll returns HTTP 503 | Check backend `/healthz` and database connectivity first. Keep the existing runtime Secret during recovery. |
+| A management write timed out after delivery | Read the resource and check its UID, resourceVersion and status before retrying. |
 
 ## Accounts and access
 
@@ -165,7 +184,7 @@ connection availability separately.
 
 Run the targeted enrollment test from the platform checkout with a local Operator checkout and the agent-sandbox v1.0.11 CRDs.
 It uses the real console and backend, a disposable Kind cluster and a temporary PostgreSQL database.
-It exercises the existing Helm release, credential reuse after restart, upgrade, pause and resume, Group management, revocation and replay rejection.
+It exercises the existing Helm release, Connector and backend restarts, upgrade, pause and resume, database disconnect and recovery, Group management, revocation and replay rejection.
 It does not launch sandbox workloads.
 
 ```sh
@@ -184,6 +203,23 @@ To include discovery, set `AGENTRALLY_E2E_KUBECAN_CHART` to the kubecan v0.0.1 c
 The test reads the Kind StorageClass through the Connector and checks the console.
 Without kubecan, it checks that the Connector stays online with an empty inventory.
 Run `make e2e-kind` for the separate workload lifecycle suite.
+
+For a local workload run, set `AGENTRALLY_SANDBOX_CHART` to the matching agent-sandbox Helm directory and `AGENTRALLY_SANDBOX_IMAGE` to its tagged local controller image.
+Set `AGENTRALLY_E2E_RUNTIME_IMAGE` to the local runtime image.
+The default CNI is Cilium. `AGENTRALLY_CILIUM_CHART` accepts a local chart archive.
+Use `AGENTRALLY_E2E_CNI=kindnet` for a lifecycle run without Cilium. This mode does not verify NetworkPolicy enforcement.
+
+## Local release checks
+
+Use a clean checkout with the matching Operator source and local image tags.
+Run `make check`, `make check-operator-contract`, `make auth-test`, `make test-api`, `make test-ui` and `make tool-gateway-test`.
+Use the separate Kind runs above for workload and PostgreSQL recovery coverage.
+
+Run `make security` with govulncheck and gitleaks.
+Run `make images` for local builds and `make release-artifacts` with Helm, go-licenses, jq and govulncheck installed.
+Use a disposable copy with matching candidate `version` and `appVersion` in `Chart.yaml` to avoid overwriting an earlier build.
+From `dist/agentrally/<appVersion>`, run `sha256sum -c SHA256SUMS`.
+Verify the packaged chart with the same local images in Kind before publishing.
 
 ## Local development
 
@@ -298,6 +334,11 @@ Secrets belong in Kubernetes, never values or Git. Rotate the control credential
 by rolling both Orchestrator and gateway. Its private HTTP control channel relies
 on trusted cluster networking; use a TLS mesh if in-cluster encryption is required.
 The gateway uses the backend Pod security context on OKD.
+
+Only an enabled gateway needs a credential encryption key.
+Provide `backend.credentialKeySecret` with a `key` entry containing a base64-encoded 32-byte key, or let Helm generate it on first enablement.
+Disabling the gateway removes the backend's key reference and retains the generated Secret.
+Reuse the same key when re-enabling the gateway or restoring its encrypted credentials.
 
 See [configuration values](../charts/agentrally/values.yaml) and
 [tool configuration](usage.md#tools-and-calling-keys).

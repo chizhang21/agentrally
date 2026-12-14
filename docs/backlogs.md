@@ -2,32 +2,32 @@
 
 本轮目标是让 AgentRally 的后端与 Gateway 通过 Operator Connector 完成 AgentInstance 的资源管理、任务调用与生命周期决策：连接隔离集群，根据 `/ping` 和调用记录发出启停意图，并在保留期内按原 AgentInstance ID 恢复数据。Orchestrator 不直接访问 Kubernetes API、Agent Service 或 Pod。
 
-版本：2026-10-29。本文将后端和 Gateway 统称 Orchestrator。`ORCH-*` 为本组件任务，`OP-*` 指配套的 [Operator backlogs](https://chatgpt.com/space/page_8fd53e709eec8191bb510eeb98461f85)。所有 Orchestrator 开发条目均待实施；本文完成范围、优先级与验收规划，不表示实现已经完成。P0 覆盖 M0～M2 的完整 AgentInstance 闭环，P1 为后续运行完善，P2 为治理增强。编号保持稳定，不代表实现顺序或工期；A/B 表示原条目的分期范围，不增加领域对象。
+原始规划日期为 2026-10-29。本文将后端和 Gateway 统称 Orchestrator。`ORCH-*` 为本组件任务，`OP-*` 指配套的 Operator 任务。以下阶段描述目标，已实现的管理能力以[当前架构](architecture.md)和[安装指南](installation.md)为准。
 
 当前没有生产工作负载。CRUD、CRD、协议、配置、命名和持久化 schema 的变更直接采用选定的新契约，两仓库同步调整。首版不承担旧版本迁移：不实现历史数据转换、旧命名映射、旧接口别名、兼容 adapter、双读双写、协议降级或升级过渡流程；开发与测试按新契约初始化。协议中的版本字段用于识别当前支持的契约，不代表需要保留历史版本实现。
 
 同一版本运行期间的授权、UID/resourceVersion 校验、幂等、断连恢复、版本绑定及数据保留仍是交付要求。删除后恢复 AgentInstance 是产品能力，不属于旧版本数据迁移。尚未实现的 Operator 能力继续作为发布前置，不能用兼容回退代替。
 
-Operator 已提供 scoped management v2、实例执行观测和默认关闭的 JSON/SSE invocation preview，Orchestrator 尚未实现对应服务端。[R3][R6] 当前缺口包括 scoped namespaced POST、Secret/PVC 操作、AgentWorkspace 查询、基于观察的 operatingMode 更新，以及保留数据的恢复/GC/purge。先完成新契约对齐和执行身份，再交付管理、调用、自动启停、数据恢复四个可独立验收的阶段；preview 不等于生产调用能力。实例身份、最小 Run 崩溃处理和基础 UI/诊断前移到首次调用之前或随调用交付；完整 outbox、异步任务、事件回放和多副本留在 P1。
+当前已经打通 Connector 的管理通道。通用调用、自动启停和保留数据的恢复仍需单独验收。规划中的调用协议不能作为已发布能力。
 
 ## 当前系统距离目标有多远
 
-当前仓库已有账户/OIDC、精确 Group UID 绑定的成员权限、原生 CR CRUD、schema 同步，以及可选 MCP tool gateway。主要缺口是 Connector 服务端、经 Connector 的 Agent HTTP/SSE 调用、调用记录、启停决策和 AgentInstance 数据恢复；现有 kubeconfig 直连代码由 Connector 调用直接替换。[R1]
+当前仓库已有账户和 OIDC、精确 Group UID 绑定的成员权限、原生资源管理、schema 同步、Connector 服务端和可选 MCP Tool Gateway。下表区分当前实现和规划目标。
 
 | 能力 | 当前实现 | 目标差距 |
 | - | - | - |
-| 集群连接 | kubeconfig 直连 Kubernetes API | 补齐 Operator 出站 Connector 的服务端；目标架构仅通过 Connector 访问集群执行能力 |
-| 原生管理 | Definition/Instance CRUD、UID/RV 校验与权限已存在 | 管理请求统一使用 Connector，保留权限和归属校验，补齐受限元数据能力 |
+| 集群连接 | 按集群签发单次注册码、出站长轮询、结果回传和凭据撤销 | 独立评估调用流和多副本连接归属 |
+| 原生管理 | 通过 Connector 操作 Group、Definition 和 Instance，核验 UID 和资源版本 | 按 Operator 契约逐项验收新的管理能力 |
 | Agent 调用 | 有端点展示；没有完整通用调用闭环 | 按 AgentInstance 请求 Operator 转发 JSON/SSE，无需 Orchestrator 解析 Service 或 Pod |
 | 生命周期 | UI 显式动作；旧架构将 Idle 决策放在 Operator | 改为 Orchestrator 消费经 Connector 返回的 `/ping` 与调用记录，再更新 operatingMode |
 | 实例身份与存储 | 有原生 Instance，实验 E2B 有专用绑定元数据 | 补齐 AgentInstance ID、删除后保留与恢复关联 |
 | MCP gateway | 已有工具配置、调用密钥、Group 权限等基础 | 在已有能力上扩展实例/执行作用域与模型 Broker |
 | E2B | 源码保留 adapter/envd；生产 execution.Transport 缺失并禁止启用 | 可复用设计和测试，不作为现成可部署数据面 |
-| 高可用 | metadata 写入要求一个 Orchestrator 副本，包括 PostgreSQL | 先完成单副本闭环，再验证多副本的操作与连接所有权 |
+| 高可用 | 每个后端进程独立维护轮询和队列，SQLite 与 PostgreSQL 均限单副本 | 多副本需要解决连接归属和请求交付 |
 
 不采用“完成百分比”：仓库没有覆盖全部目标的加权验收集，给出百分比会掩盖控制通路、数据通路和存储一致性三项不同的缺口。[R1][R2]
 
-直连代码还有两个消费者：MCP gateway 当前读取执行集群 Secret 中的上游凭证；实验 E2B 即使禁止执行访问，其元数据核查/恢复路径仍有原生 API 调用。ORCH-03 必须覆盖这些路径。MCP 按 D7 从管理侧重新配置凭证，不导入旧来源与密钥；E2B 仅服务于历史元数据的后台路径可以删除，保留的功能不得继续依赖直连。Connector 的“Secret 元数据读取/只写创建”不会提供上游凭证内容。[R5]
+MCP 上游凭据由管理端加密保存。Connector 的 Secret 查询只返回引用元数据。平台安装无需执行集群 kubeconfig。实验性 E2B 执行仍未启用。
 
 ## 优先级依据与范围
 
@@ -91,10 +91,10 @@ AgentRally 仅使用 AgentDefinition、AgentInstance 与一次 `/start` 的调�
 | D1 实例稳定身份 | 采用 Operator 返回的 CR name 作为 instanceId，结合 clusterId/Group UID 确定作用域；固定生成/校验、创建幂等及当前 CR UID 关联，SQL 与 Operator 不各自发明一份冲突身份 | ORCH-01、12 / OP-01、08；M1a 身份实现前 |
 | D2 授权模型 | 调用者、所有者/共享访问、受信管理者的权限矩阵；Run/结果/恢复/purge 权限、初始授权与撤权；普通调用者不得通过原生管理绕过限制 | ORCH-12、11、03；M1a 授权实现前 |
 | D3 外显状态映射 | 仅 `Active`、`Idle`、`Terminated`；定义初始值、轮转、原生映射、异常与陈旧观测处理，区分状态与原因/正在执行的操作 | ORCH-01、17 / OP-01；相关 API/UI 实现前 |
-| D4 Connector 数据通路 | 对齐管理路径 internal/v1、scoped 请求 version: v2，以及 internal/v2 下的 invocation.v1；固定能力门控、目标/执行约束、流帧、取消、错误和连接所有权，以及并发、缓冲、首字节/空闲/总时限和撤权传播预算 | ORCH-01、02、05、11 / OP-04、21；M1b 通路实现前 |
+| D4 Connector 数据通路 | 保留 `/internal/connectors/{clusterId}` 管理路径，独立评估调用流协议；固定能力门控、目标/执行约束、流帧、取消、错误和连接所有权，以及并发、缓冲、首字节/空闲/总时限和撤权传播预算 | ORCH-01、02、05、11 / OP-04、21；M1b 通路实现前 |
 | D5 Run 完成与幂等 | 请求摘要的计算范围、同键重复/冲突、并发策略、Run 查询、JSON 完成条件、SSE 终止证据、重复请求返回方式；已发送字节与 Agent 已接受不能等同 | ORCH-01、06、10、23A；M1b 调用实现前 |
 | D6 停止与结果未知 | 统一准入规则、执行观察有效期、停止确认、排空期限、未知结果的核查/人工处置与活动占用释放条件；保留未知结果不等于自动重试 | ORCH-07～10 / OP-03、06、07；人工停止与未知结果规则在 M1b 前，自动策略细节在 M1c 前 |
-| D7 连接部署和凭证边界 | 固定 Connector 首次配置、凭证签发/轮换/撤销与离线失败行为；清点全部 API/后台消费者，定义 MCP 管理侧凭证来源和 E2B 保留范围；移除 kubeconfig 与 Activity Lease 依赖，维持单副本写入约束，不新增执行集群 Secret 内容读取能力 | ORCH-02～04、08A / OP-03、04；M1a 安装与接入前 |
+| D7 连接部署和凭证边界 | 固定 Connector 首次配置、凭证签发/轮换/撤销与离线失败行为；清点全部 API/后台消费者，定义 MCP 管理侧凭证来源和 E2B 保留范围；避免引入 kubeconfig 与 Activity Lease 依赖，维持单副本写入约束，不新增执行集群 Secret 内容读取能力 | ORCH-02～04、08A / OP-03、04；M1a 安装与接入前 |
 | D8 存储与版本恢复 | 管理模式、保留起点/默认值/上限、GC 与恢复独占、原 Revision 保护、依赖删除、external PVC 规则及恢复失败处理；Run/元数据保留单独定义 | ORCH-12B～15 / OP-08～11；M2 存储实现前 |
 
 ## 目标控制面与数据面
@@ -173,11 +173,13 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 - Given 客户端重复请求、SSE 缺少约定完成证据或 Agent 返回未协商的异步 202；When 处理结果；Then 按 D5 返回可查询 Run 和明确原因，不误报成功或自动重派发。
 - Given function spec 尚未定义某项状态映射或资源阈值；When 检查该切片的实现就绪条件；Then 该项不算就绪，不以 AWS 的 ARM64、签名、配额或示例业务字段填补空白。
 
-### ORCH-02 实现 Connector 管理服务端与能力协商
+### ORCH-02 验证 Connector 管理通道并补齐能力协商
 
 **优先级/阶段：** P0 / M1a。前置 ORCH-01；联动 OP-04、21。
 
-**任务：** 实现 `GET internal/v1/connectors/{id}/requests` 与 `POST internal/v1/connectors/{id}/responses`，遵循当前 Bearer 认证、200/204 轮询、30 秒响应界限、4 MiB 上限、串行交付与重复响应确认。管理请求使用 scoped v2 及其明确允许的无作用域能力发现；路径中的 v1 是当前传输契约的一部分，不要求实现历史管理模式。[R3] 增加管理员配置的集群凭证签发/轮换/撤销流程和能力协商；凭证绑定 clusterId，不能仅相信客户端自报 ID。限制重复活动连接，区分连接存活与 Kubernetes/Agent 可用。调用流使用 D4 的独立能力，不复用管理响应体承载无限 SSE。
+**现有基础**  管理员可以签发和撤销凭据。Connector 使用 `POST /internal/connectors/{clusterId}/enroll` 注册。后续使用同一路径下的 `GET requests` 和 `POST responses` 串行接收管理请求并回传结果。
+
+**后续任务**  补齐调用能力协商。区分管理通道在线、集群资源就绪和 Agent 可调用。调用流使用 D4 的独立能力。
 
 **验收：**
 
@@ -187,11 +189,11 @@ API 与 UI 使用同一套 AgentInstance 外显状态定义。`Ready`、`Busy`�
 
 ### ORCH-03 将集群资源管理统一接入 Connector
 
-**现有基础：** `orchestrator/internal/clusters/clients.go` 和 nativeapp 使用直连客户端。[R1]
+**现有基础**  `orchestrator/internal/clusters/clients.go` 从配置读取公开集群标识，并创建经 Connector 访问的客户端。
 
 **优先级/阶段：** P0 / M1a。前置 ORCH-02、04 与 D2/D7；联动 OP-03、04、15。
 
-**任务：** 原生管理、归属核验、引用元数据和 MCP 配置/鉴权统一使用 Connector 与声明的管理侧能力，删除 kubeconfig 客户端、安装挂载和直连回退。使用 Connector 核验的 Group/Namespace 身份，保留 UID/resourceVersion 前置条件；支持 persistent Group 的 Namespace UID 绑定，不要求其 namespace 具有 Group ownerReference。原生 Secret 管理仅允许元数据读取和只写创建。MCP 上游凭证从管理侧重新配置，不能将执行集群 Secret 内容读取加入 Connector。删除仅为历史 E2B 数据保留的后台路径，保留的协议/运行时功能与测试遵守同一接入边界。连接、授权、来源配置与元数据按新契约初始化，无历史身份连续性要求。
+**后续任务**  对新增资源操作、归属核验、引用元数据和 MCP 配置持续验证 Connector 的权限边界。
 
 直接删除 Activity Lease 的字段、专用配置和消费逻辑，不提供历史字段转换或启停意图迁移。人工动作使用当前 operatingMode 契约；新的自动空闲策略到 M1c 且所需 Operator 能力可用后才开放。scoped namespaced 创建、Secret/PVC 与 AgentWorkspace 能力尚缺时，对应入口明确不可用，不能把其缺失视为已完成管理闭环。[R3][R6]
 

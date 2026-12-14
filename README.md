@@ -49,6 +49,7 @@ helm upgrade --install agentrally ./charts/agentrally \
 
 The default installation includes the console and a retained 1 GiB SQLite PVC.
 See [storage options](docs/installation.md#backend-metadata-storage) for disposable demos and external PostgreSQL.
+The backend runs as one replica with either database.
 Local self-registration is off by default.
 
 Sign in as the bootstrap administrator and [pair a Connector](docs/installation.md#cluster-connections).
@@ -67,7 +68,8 @@ The native lifecycle follows the Kubernetes resource model:
 ```mermaid
 flowchart LR
     Client[Console / API clients] --> Orchestrator
-    Orchestrator --> Kubernetes[Kubernetes API]
+    Connector[Operator Connector] -->|Outbound HTTPS poll and response| Orchestrator
+    Connector --> Kubernetes[Kubernetes API]
     Kubernetes --> Operator[AgentRally Operator]
     Operator --> Sandbox[agent-sandbox]
 ```

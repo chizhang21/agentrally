@@ -42,6 +42,7 @@ helm upgrade --install agentrally ./charts/agentrally \
 
 默认安装控制台，并为 SQLite 创建 1 GiB 的 PVC。卸载时保留该卷。
 临时体验和外部 PostgreSQL 可选用[其他存储配置](docs/installation.md#backend-metadata-storage)。
+无论使用哪种数据库，后端都只支持单副本。
 用户自主注册默认关闭。
 
 用初始管理员账号登录控制台，[配对 Connector](docs/installation.md#cluster-connections)。
@@ -59,7 +60,8 @@ OIDC 和 MCP 工具在安装时分别配置。
 ```mermaid
 flowchart LR
     Client[控制台 / API 客户端] --> Orchestrator
-    Orchestrator --> Kubernetes[Kubernetes API]
+    Connector[Operator Connector] -->|主动发起 HTTPS 轮询和回传| Orchestrator
+    Connector --> Kubernetes[Kubernetes API]
     Kubernetes --> Operator[AgentRally Operator]
     Operator --> Sandbox[agent-sandbox]
 ```

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Pair a Connector with a single-use, cluster-bound invitation. Retain manual
+  rotation and require administrator action after revocation or a lost exchange.
+  PostgreSQL handles simultaneous exchanges without issuing a second credential.
+- Restrict the backend to one replica for both databases. Reject string-valued
+  Helm switches and provision the credential encryption key only for Tool Gateway.
+  Existing generated keys are retained. Local account signup is opt-in.
+- Distinguish a storage outage from a rejected Connector credential.
+  Check backend restart, PostgreSQL recovery and snapshot import during local validation.
+- Update the Go toolchain to 1.26.12, x/net to v0.64.0 and go-jose to v4.1.6.
+
 - Remove the standalone execution-access component, its image/chart, mTLS
   connection configuration and deployed SDK acceptance suites. Keep native Kind
   lifecycle/PVC coverage independent. Retain E2B metadata and local protocol tests,

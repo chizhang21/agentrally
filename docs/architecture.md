@@ -101,6 +101,8 @@ clusters. There is no additional execution-access chart in this repository.
 
 ## Public interfaces
 
+- `POST /v1/clusters/{clusterId}/connector-enrollments` issues one invitation for a configured cluster. Only a platform administrator may issue one.
+- `GET/POST /v1/clusters/{clusterId}/connector-tokens` lists credential metadata or issues a runtime token for manual rotation. Use `DELETE .../connector-tokens/{tokenId}` to revoke it.
 - Existing `/v1/auth/*` and `/v1/users/*` account interfaces.
 - `GET /v1/clusters`: configured connection summaries, with per-cluster errors.
 - `GET /v1/clusters/{clusterId}/capabilities`: administrator view of kubecan RuntimeClasses, StorageClasses and conditions.
@@ -129,7 +131,7 @@ and the SQL membership identity. Members cannot change group policy or grants.
 ```mermaid
 flowchart LR
     UI[Console or API client] --> Backend[Authentication and UID-bound authorization]
-    Backend --> Connector[Outbound Operator Connector: scoped management requests]
+    Connector[Operator Connector] -->|Outbound HTTPS poll and response| Backend
     Connector --> Kubernetes[Kubernetes API: CRs and references]
     Kubernetes --> Operator[AgentRally Operator: group and workload reconciliation]
     Operator --> Core[agent-sandbox Core: Sandbox and Pod lifecycle]
@@ -139,6 +141,14 @@ flowchart LR
 Status flows back through Connector reads of Kubernetes state. The backend owns
 account and access management; the Operator owns cluster-local reconciliation.
 The backend never opens an execution-cluster Kubernetes connection.
+
+The Connector exchanges an invitation at `POST /internal/connectors/{clusterId}/enroll`.
+It then polls `GET .../requests` and returns results to `POST .../responses`.
+The backend stores credential hashes and operation states in SQL.
+The poll, pending payloads and waiting callers live in one backend process.
+PostgreSQL does not share those sessions across processes.
+Run one backend replica and allow Connectors to reconnect after a restart.
+If a write was delivered and its response was lost, read the resource before retrying.
 
 Native schemas in `api/schemas` are versioned snapshots of Operator CRDs;
 Kubernetes performs strict spec validation. Read-only discovery is advisory:
@@ -194,8 +204,9 @@ explicit Operator repository and commit/tag.
 
 The backend reads `AgentGroup.status.namespace` before namespaced operations,
 then requests a Connector-verified Namespace identity bound to the Group UID.
-Persistent Groups additionally pin `status.namespaceUID`; their Namespace has no
-Group ownerReference. The backend waits for Operator status rather than deriving a name.
+The backend waits for the Operator to report the namespace.
+The pinned AgentGroup schema does not expose `spec.persistentWorkspaces` or `status.namespaceUID`.
+Workspace persistence is configured on Definitions and Instances.
 The optional spec.namespace remains immutable, including whether it was supplied.
 
 The console edits template/container or templateRef in Definitions and definitionRef
