@@ -4,6 +4,7 @@ import (
 	"agentrally/api"
 	"agentrally/orchestrator/internal/auth"
 	"agentrally/orchestrator/internal/clusters"
+	"agentrally/orchestrator/internal/connector"
 	"agentrally/orchestrator/internal/metadata"
 	"agentrally/orchestrator/internal/store"
 	"context"
@@ -150,7 +151,7 @@ func TestNativeWorkloadBindingConcurrencyAndSecretRedaction(t *testing.T) {
 		t.Fatal("native operatingMode not updated")
 	}
 	refs := f.request("GET", nativeBase+"/secrets", "", "")
-	if refs.Code != 200 || !strings.Contains(refs.Body.String(), "token") || strings.Contains(refs.Body.String(), "sensitive") {
+	if refs.Code != 200 || !strings.Contains(refs.Body.String(), "model") || strings.Contains(refs.Body.String(), "token") || strings.Contains(refs.Body.String(), "sensitive") {
 		t.Fatal("secret value or annotation leaked", refs.Body.String())
 	}
 	if got := f.request("PUT", nativeBase, `{"resourceVersion":"10","spec":{"namespace":"agentrally-demo"}}`, ""); got.Code != 403 {
@@ -383,6 +384,18 @@ func TestNativeSecretCreationIsWriteOnlyAndNamespaceBound(t *testing.T) {
 	if got := f.request("POST", nativeBase+"/secrets", string(body), ""); got.Code != 409 || strings.Contains(got.Body.String(), value) {
 		t.Fatal("existing Secret was overwritten or leaked", got.Code, got.Body.String())
 	}
+	registryValue := `{"auths":{"registry.example.com":{"username":"robot","password":"registry-only-password"}}}`
+	registryBody, _ := json.Marshal(api.SecretCreate{Name: "registry-credentials", Type: "kubernetes.io/dockerconfigjson", Data: map[string]string{".dockerconfigjson": registryValue}})
+	if got := f.request("POST", nativeBase+"/secrets", string(registryBody), ""); got.Code != 201 || strings.Contains(got.Body.String(), "registry-only-password") {
+		t.Fatal("registry Secret was rejected or leaked", got.Code, got.Body.String())
+	}
+	registry, err := f.client.Resource(secretGVR).Namespace("agentrally-demo").Get(context.Background(), "registry-credentials", metav1.GetOptions{})
+	if err != nil || registry.Object["type"] != "kubernetes.io/dockerconfigjson" {
+		t.Fatal("registry Secret type was not preserved", err)
+	}
+	if got := f.request("POST", nativeBase+"/secrets", `{"name":"invalid-registry","type":"kubernetes.io/dockerconfigjson","data":{"token":"value"}}`, ""); got.Code != 422 {
+		t.Fatal("invalid registry Secret accepted", got.Code)
+	}
 	for _, invalid := range []string{`{"name":"new","data":{}}`, `{"name":"bad name","data":{"token":"value"}}`, `{"name":"new","data":{"bad/key":"value"}}`} {
 		got := f.request("POST", nativeBase+"/secrets", invalid, "")
 		if got.Code != 400 && got.Code != 422 {
@@ -401,6 +414,81 @@ func TestNativeSecretCreationIsWriteOnlyAndNamespaceBound(t *testing.T) {
 	}
 	if got := f.request("POST", nativeBase+"/secrets", string(body), ""); got.Code != 409 {
 		t.Fatal("foreign namespace Secret write allowed", got.Code)
+	}
+}
+
+func TestNativeSecretDeletionRequiresCreationRecordAndExactVersion(t *testing.T) {
+	f := fixtureNative(t, true)
+	ctx := context.Background()
+	db := f.server.Store.Repository.(*metadata.Database)
+	f.server.Connector = connector.New(db)
+	path := nativeBase + "/secrets/model"
+	secretGVR := schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
+	resources := f.client.Resource(secretGVR).Namespace("agentrally-demo")
+	secret, err := resources.Get(ctx, "model", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret.SetResourceVersion("1")
+	if _, err := resources.Update(ctx, secret, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.request("DELETE", path, "", "1"); got.Code != 403 {
+		t.Fatal("external Secret deletion was accepted", got.Code)
+	}
+	id, err := api.NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret.SetAnnotations(map[string]string{"arally.io/connector-operation-id": id})
+	secret.SetUID("secret-uid")
+	if _, err := resources.Update(ctx, secret, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.request("DELETE", path, "", "1"); got.Code != 403 {
+		t.Fatal("forged creation marker was accepted", got.Code)
+	}
+	if err := db.CreateConnectorOperation(ctx, metadata.ConnectorOperation{ID: id, ClusterID: "west", Method: "POST", Resource: "secrets", Target: "agentrally-demo/model", State: "Responded"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.UpdateConnectorOperation(ctx, "west", id, "Responded", 201); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.request("DELETE", path, "", "1"); got.Code != 403 {
+		t.Fatal("other cluster's creation record was accepted", got.Code)
+	}
+	// Move the marker to a correctly scoped, delivered creation record.
+	ownedID, err := api.NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret.SetAnnotations(map[string]string{"arally.io/connector-operation-id": ownedID})
+	if _, err := resources.Update(ctx, secret, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateConnectorOperation(ctx, metadata.ConnectorOperation{ID: ownedID, ClusterID: "east", Method: "POST", Resource: "secrets", Target: "agentrally-demo/model", State: "Responded"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.UpdateConnectorOperation(ctx, "east", ownedID, "Responded", 201); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.request("DELETE", path, "", ""); got.Code != 428 {
+		t.Fatal("unguarded Secret deletion was accepted", got.Code)
+	}
+	if got := f.request("DELETE", path, "", "old"); got.Code != 409 {
+		t.Fatal("stale Secret deletion was accepted", got.Code)
+	}
+	checked := false
+	f.client.PrependReactor("delete", "secrets", func(action ktesting.Action) (bool, runtime.Object, error) {
+		options := action.(ktesting.DeleteAction).GetDeleteOptions()
+		if options.Preconditions == nil || options.Preconditions.UID == nil || *options.Preconditions.UID != "secret-uid" || options.Preconditions.ResourceVersion == nil || *options.Preconditions.ResourceVersion != "1" {
+			t.Fatal("Secret deletion lost UID/resourceVersion preconditions", options)
+		}
+		checked = true
+		return false, nil, nil
+	})
+	if got := f.request("DELETE", path, "", "1"); got.Code != 202 || !checked {
+		t.Fatal("owned Secret deletion failed", got.Code)
 	}
 }
 

@@ -2973,7 +2973,7 @@
                 "description": "Definition pins the published configuration independently of later updates.",
                 "properties": {
                   "agentContainer": {
-                    "description": "AgentContainer is the actual container name resolved from this revision.\nMissing on older bindings until the controller verifies that revision.",
+                    "description": "AgentContainer is the actual container name resolved from this revision.",
                     "type": "string"
                   },
                   "invocationProtocol": {
@@ -4580,6 +4580,46 @@
         ],
         "type": "object"
       },
+      "ConnectorToken": {
+        "additionalProperties": false,
+        "properties": {
+          "clusterId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "revokedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ConnectorTokenIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "Credentials": {
         "additionalProperties": false,
         "properties": {
@@ -4994,6 +5034,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "type": {
+            "enum": [
+              "Opaque",
+              "kubernetes.io/dockerconfigjson"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -5002,16 +5049,29 @@
         ],
         "type": "object"
       },
+      "ToolCredentialInput": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
       "ToolCredentialRef": {
         "additionalProperties": false,
         "properties": {
-          "secretKey": {
-            "type": "string"
-          },
-          "secretName": {
-            "type": "string"
-          },
-          "secretUID": {
+          "id": {
             "type": "string"
           },
           "type": {
@@ -5020,8 +5080,7 @@
         },
         "required": [
           "type",
-          "secretName",
-          "secretKey"
+          "id"
         ],
         "type": "object"
       },
@@ -5166,7 +5225,7 @@
           },
           "targets": {
             "items": {
-              "$ref": "#/components/schemas/ToolTarget"
+              "$ref": "#/components/schemas/ToolTargetInput"
             },
             "type": "array"
           },
@@ -5192,6 +5251,32 @@
           },
           "credential": {
             "$ref": "#/components/schemas/ToolCredentialRef"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "allowedTools"
+        ],
+        "type": "object"
+      },
+      "ToolTargetInput": {
+        "additionalProperties": false,
+        "properties": {
+          "allowedTools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "credential": {
+            "$ref": "#/components/schemas/ToolCredentialInput"
           },
           "name": {
             "type": "string"
@@ -6833,7 +6918,78 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Create same-namespace Opaque Secret; response contains only reference metadata"
+        "summary": "Create same-namespace Opaque or registry Secret; response contains only reference metadata"
+      }
+    },
+    "/clusters/{clusterId}/agent-groups/{groupName}/secrets/{name}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clusterId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "groupName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Current resourceVersion, optionally quoted",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Kubernetes acceptance or current observation; not controller completion"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "API error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "csrfHeader": [],
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Delete a Connector-created Secret with its current resourceVersion (Owner)"
       }
     },
     "/clusters/{clusterId}/agent-groups/{groupName}/tool-gateway": {
@@ -7327,6 +7483,169 @@
           }
         },
         "summary": "Read native capability inventory"
+      }
+    },
+    "/clusters/{clusterId}/connector-tokens": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clusterId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/ConnectorToken"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Kubernetes acceptance or current observation; not controller completion"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "API error"
+          }
+        },
+        "summary": "List Operator Connector credential metadata (administrator)"
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clusterId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorTokenIssue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "credential": {
+                      "$ref": "#/components/schemas/ConnectorToken"
+                    },
+                    "token": {
+                      "type": "string",
+                      "writeOnly": true
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Kubernetes acceptance or current observation; not controller completion"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "API error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "csrfHeader": [],
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Issue a revocable runtime token for manual installation or rotation (administrator)"
+      }
+    },
+    "/clusters/{clusterId}/connector-tokens/{tokenId}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clusterId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tokenId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Kubernetes acceptance or current observation; not controller completion"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "API error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "csrfHeader": [],
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Revoke an Operator Connector token (administrator)"
       }
     },
     "/e2b/bindings": {

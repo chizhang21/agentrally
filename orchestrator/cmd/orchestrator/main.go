@@ -4,6 +4,7 @@ import (
 	"agentrally/api"
 	"agentrally/orchestrator/internal/auth"
 	"agentrally/orchestrator/internal/clusters"
+	"agentrally/orchestrator/internal/connector"
 	"agentrally/orchestrator/internal/e2b"
 	"agentrally/orchestrator/internal/httpapi"
 	"agentrally/orchestrator/internal/metadata"
@@ -116,11 +117,8 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	var clientRates []clusters.ClientRate
-	if gatewayConfig.Enabled {
-		clientRates = append(clientRates, clusters.ClientRate{QPS: 100, Burst: 200})
-	}
-	clusterClients, e := clusters.Load(os.Getenv("AGENTRALLY_CLUSTERS_FILE"), clientRates...)
+	connectorBroker := connector.New(db)
+	clusterClients, e := clusters.Load(os.Getenv("AGENTRALLY_CLUSTERS_FILE"), connectorBroker)
 	if e != nil {
 		return e
 	}
@@ -141,12 +139,20 @@ func run() error {
 		return e
 	}
 	compatibility.Audit = slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	go compatibility.Run(ctx)
-	gateway, e := toolgateway.New(db, clusterClients, gatewayConfig)
+	// SDK execution has no production transport. Do not run its historical
+	// cleanup loop against the restricted management Connector.
+	vault, e := toolgateway.NewVault(db, os.Getenv("AGENTRALLY_CREDENTIAL_KEY"))
 	if e != nil {
 		return e
 	}
-	handler := (&httpapi.Server{Store: repository, Clusters: clusterClients, Auth: accounts, E2B: compatibility, ToolGateway: gateway, CookieSecure: os.Getenv("AGENTRALLY_AUTH_COOKIE_SECURE") != "false", PublicURL: publicURL, APIPublicURL: apiPublicURL, RegistrationDisabled: os.Getenv("AGENTRALLY_AUTH_REGISTRATION_ENABLED") == "false"}).Handler()
+	if gatewayConfig.Enabled && vault == nil {
+		return errors.New("tool gateway requires AGENTRALLY_CREDENTIAL_KEY")
+	}
+	gateway, e := toolgateway.New(db, clusterClients, gatewayConfig, vault)
+	if e != nil {
+		return e
+	}
+	handler := (&httpapi.Server{Store: repository, Clusters: clusterClients, Connector: connectorBroker, Auth: accounts, E2B: compatibility, ToolGateway: gateway, CookieSecure: os.Getenv("AGENTRALLY_AUTH_COOKIE_SECURE") != "false", PublicURL: publicURL, APIPublicURL: apiPublicURL, RegistrationDisabled: os.Getenv("AGENTRALLY_AUTH_REGISTRATION_ENABLED") == "false"}).Handler()
 	server := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	servers := []*http.Server{server}
 	if gatewayConfig.Enabled {

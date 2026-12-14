@@ -16,23 +16,37 @@ import (
 // Snapshot is a portable, sensitive backup. It contains hashes and session CSRF
 // values, never plaintext account passwords or bearer tokens.
 type Snapshot struct {
-	FormatVersion     int                    `json:"formatVersion"`
-	Identity          string                 `json:"identity"`
-	Records           []ManagementRecord     `json:"records"`
-	Users             []User                 `json:"users"`
-	Sessions          []Session              `json:"sessions"`
-	OIDCIdentities    []OIDCIdentity         `json:"oidcIdentities,omitempty"`
-	E2BBindings       []E2BBinding           `json:"e2bBindings,omitempty"`
-	E2BKeys           []E2BKey               `json:"e2bKeys,omitempty"`
-	E2BSandboxes      []E2BSandbox           `json:"e2bSandboxes,omitempty"`
-	E2BGrants         []E2BGrant             `json:"e2bGrants,omitempty"`
-	E2BOperations     []E2BOperation         `json:"e2bOperations,omitempty"`
-	ToolGatewayGroups []api.ToolGatewayGroup `json:"toolGatewayGroups,omitempty"`
-	ToolGatewayKeys   []ToolGatewayKey       `json:"toolGatewayKeys,omitempty"`
+	FormatVersion      int                      `json:"formatVersion"`
+	Identity           string                   `json:"identity"`
+	Records            []ManagementRecord       `json:"records"`
+	Users              []User                   `json:"users"`
+	Sessions           []Session                `json:"sessions"`
+	OIDCIdentities     []OIDCIdentity           `json:"oidcIdentities,omitempty"`
+	E2BBindings        []E2BBinding             `json:"e2bBindings,omitempty"`
+	E2BKeys            []E2BKey                 `json:"e2bKeys,omitempty"`
+	E2BSandboxes       []E2BSandbox             `json:"e2bSandboxes,omitempty"`
+	E2BGrants          []E2BGrant               `json:"e2bGrants,omitempty"`
+	E2BOperations      []E2BOperation           `json:"e2bOperations,omitempty"`
+	ToolGatewayGroups  []api.ToolGatewayGroup   `json:"toolGatewayGroups,omitempty"`
+	ToolGatewayKeys    []ToolGatewayKey         `json:"toolGatewayKeys,omitempty"`
+	ConnectorTokens    []SnapshotConnectorToken `json:"connectorTokens,omitempty"`
+	ManagedCredentials []ManagedCredential      `json:"managedCredentials,omitempty"`
+}
+
+// SnapshotConnectorToken keeps hashes in protected backups but never exposes
+// them through the administrator's token-list API.
+type SnapshotConnectorToken struct {
+	ID        string     `json:"id"`
+	ClusterID string     `json:"clusterId"`
+	Name      string     `json:"name"`
+	Prefix    string     `json:"prefix"`
+	Hash      string     `json:"hash"`
+	CreatedAt time.Time  `json:"createdAt"`
+	RevokedAt *time.Time `json:"revokedAt,omitempty"`
 }
 
 func Export(ctx context.Context, repo Repository) (Snapshot, error) {
-	out := Snapshot{FormatVersion: 5}
+	out := Snapshot{FormatVersion: 6}
 	err := repo.Transaction(ctx, func(r Repository) error {
 		var err error
 		if out.Identity, err = r.Identity(ctx); err != nil {
@@ -79,13 +93,27 @@ func Export(ctx context.Context, repo Repository) (Snapshot, error) {
 			}
 			out.ToolGatewayKeys = append(out.ToolGatewayKeys, keys...)
 		}
+		tokens, err := r.AllConnectorTokens(ctx)
+		if err != nil {
+			return err
+		}
+		for _, token := range tokens {
+			out.ConnectorTokens = append(out.ConnectorTokens, SnapshotConnectorToken{
+				ID: token.ID, ClusterID: token.ClusterID, Name: token.Name, Prefix: token.Prefix,
+				Hash: token.Hash, CreatedAt: token.CreatedAt, RevokedAt: token.RevokedAt,
+			})
+		}
+		out.ManagedCredentials, err = r.ManagedCredentials(ctx)
+		if err != nil {
+			return err
+		}
 		return nil
 	})
 	return out, err
 }
 
 func Import(ctx context.Context, repo Repository, in Snapshot) error {
-	if (in.FormatVersion < 2 || in.FormatVersion > 5) || !api.ValidID(in.Identity) || (in.FormatVersion < 4 && len(in.OIDCIdentities) != 0) || (in.FormatVersion < 5 && (len(in.ToolGatewayGroups) != 0 || len(in.ToolGatewayKeys) != 0)) {
+	if (in.FormatVersion < 2 || in.FormatVersion > 6) || !api.ValidID(in.Identity) || (in.FormatVersion < 4 && len(in.OIDCIdentities) != 0) || (in.FormatVersion < 5 && (len(in.ToolGatewayGroups) != 0 || len(in.ToolGatewayKeys) != 0)) || (in.FormatVersion < 6 && (len(in.ConnectorTokens) != 0 || len(in.ManagedCredentials) != 0)) {
 		return errors.New("invalid native metadata snapshot format or identity")
 	}
 	return repo.Transaction(ctx, func(r Repository) error {
@@ -144,6 +172,25 @@ func Import(ctx context.Context, repo Repository, in Snapshot) error {
 		for _, group := range in.ToolGatewayGroups {
 			group.Version, group.Enabled = 0, false
 			if err = r.SaveToolGatewayGroup(ctx, &group); err != nil {
+				return err
+			}
+		}
+		for _, credential := range in.ManagedCredentials {
+			if !api.ValidID(credential.ID) || credential.GroupID == "" || credential.Origin == "" || credential.KeyVersion != 1 {
+				return errors.New("invalid imported management credential")
+			}
+			if err = r.CreateManagedCredential(ctx, credential); err != nil {
+				return err
+			}
+		}
+		for _, token := range in.ConnectorTokens {
+			if !api.ValidID(token.ID) || token.ClusterID == "" || len(token.Hash) != 64 || token.CreatedAt.IsZero() {
+				return errors.New("invalid imported Connector token")
+			}
+			if err = r.CreateConnectorToken(ctx, ConnectorToken{
+				ID: token.ID, ClusterID: token.ClusterID, Name: token.Name, Prefix: token.Prefix,
+				Hash: token.Hash, CreatedAt: token.CreatedAt, RevokedAt: &now,
+			}); err != nil {
 				return err
 			}
 		}

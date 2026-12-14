@@ -25,5 +25,9 @@ go build -o "$task_gateway_dir/orchestrator" ./orchestrator/cmd/orchestrator
 go build -o "$task_gateway_dir/ui" ./ui/cmd/ui
 task_gateway_args=()
 if [[ -n "${CHROMIUM:-}" ]]; then task_gateway_args+=(--chromium "$CHROMIUM"); fi
-"${PYTHON:-python3}" tests/e2e/tool_gateway.py --backend "$task_gateway_dir/orchestrator" \
+task_gateway_python=("${PYTHON:-python3}")
+if [[ -n "${CHROMIUM:-}" && -z "${PYTHON:-}" ]]; then
+  task_gateway_python=(uv run --project ui --locked python)
+fi
+"${task_gateway_python[@]}" tests/e2e/tool_gateway.py --backend "$task_gateway_dir/orchestrator" \
   --ui "$task_gateway_dir/ui" --agentgateway "$task_gateway_binary" "${task_gateway_args[@]}"

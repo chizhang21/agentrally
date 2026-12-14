@@ -1,6 +1,7 @@
-"""Real platform/UI processes and pinned agentgateway; local TLS Kubernetes fixture.
+"""Real platform/UI processes and pinned agentgateway; local Connector fixture.
 
-The fixture supplies isolation identities only: this does not test Operator or CNI.
+The fixture supplies restricted Operator identity projections. The separate Kind
+suite exercises the real Operator and Kubernetes API.
 Tool discovery, authorization, upstream calls and config reload use agentgateway.
 """
 import argparse
@@ -12,25 +13,23 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import secrets
-import ssl
 import subprocess
 import tempfile
 import threading
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-from urllib.parse import urlparse
 
 from processes import backend_environment, environment, free_port, start, stop
 
 
-def request(url, method='GET', value=None, token=None, headers=None):
+def request(url, method='GET', value=None, token=None, headers=None, timeout=14):
     extra = {'Content-Type': 'application/json', **(headers or {})}
     if token:
         extra['Authorization'] = 'Bearer ' + token
     req = Request(url, None if value is None else json.dumps(value).encode(), extra, method=method)
     try:
-        response = urlopen(req, timeout=14)
+        response = urlopen(req, timeout=timeout)
     except HTTPError as error:
         response = error
     with response:
@@ -75,46 +74,60 @@ class JSONHandler(BaseHTTPRequestHandler):
             pass
 
 
-class Kubernetes(JSONHandler):
+class OperatorFixture:
     uids = {'demo': 'demo-group-uid', 'other': 'other-group-uid'}
     namespace_uid = 'demo-namespace-uid'
-    secret_uid = 'credential-uid'
     west_available = threading.Event()
     west_available.set()
 
-    def group(self, name):
+    @classmethod
+    def group(cls, name):
         return {'apiVersion': 'arally.io/v1alpha1', 'kind': 'AgentGroup',
-                'metadata': {'name': name, 'uid': self.uids[name], 'resourceVersion': '1', 'generation': 1},
+                'metadata': {'name': name, 'uid': cls.uids[name], 'resourceVersion': '1', 'generation': 1},
                 'spec': {}, 'status': {'namespace': 'agentrally-' + name, 'conditions': [
                     {'type': 'Ready', 'status': 'True', 'observedGeneration': 1}]}}
 
-    def do_GET(self):
-        assert self.headers.get('Authorization') == 'Bearer fixture-only-token'
-        path = urlparse(self.path).path
-        if path.startswith('/west/'):
-            path = path.removeprefix('/west')
-            if not self.west_available.is_set():
-                self.west_available.wait(12)
-                return self.send({'kind': 'Status', 'apiVersion': 'v1', 'reason': 'ServiceUnavailable', 'code': 503}, 503)
-        if path.endswith('/agentgroups'):
-            return self.send({'apiVersion': 'arally.io/v1alpha1', 'kind': 'AgentGroupList', 'items': [self.group(n) for n in self.uids]})
-        if '/agentgroups/' in path:
-            name = path.rsplit('/', 1)[1]
-            return self.send(self.group(name)) if name in self.uids else self.send({}, 404)
-        if path.endswith('/namespaces/agentrally-demo') or path.endswith('/namespaces/agentrally-other'):
-            name = path.rsplit('agentrally-', 1)[1]
-            return self.send({'apiVersion': 'v1', 'kind': 'Namespace', 'metadata': {
-                'name': 'agentrally-' + name, 'uid': self.namespace_uid if name == 'demo' else 'other-namespace-uid',
-                'ownerReferences': [{'apiVersion': 'arally.io/v1alpha1', 'kind': 'AgentGroup',
-                                     'name': name, 'uid': self.uids[name], 'controller': True}]}})
-        secret = {'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {'name': 'tools', 'uid': self.secret_uid,
-                   'namespace': 'agentrally-demo', 'resourceVersion': '1'}, 'type': 'Opaque',
-                  'data': {'token': base64.b64encode(b'fixture-upstream-token').decode()}}
-        if path.endswith('/secrets/tools'):
-            return self.send(secret)
-        if path.endswith('/secrets'):
-            return self.send({'apiVersion': 'v1', 'kind': 'SecretList', 'items': [secret]})
-        return self.send({'apiVersion': 'arally.io/v1alpha1', 'kind': 'List', 'items': []})
+    @classmethod
+    def execute(cls, cluster, operation):
+        if cluster == 'west' and not cls.west_available.is_set():
+            cls.west_available.wait(12)
+            if not cls.west_available.is_set():
+                return 503, {'apiVersion': 'v1', 'kind': 'Status', 'status': 'Failure',
+                             'reason': 'ServiceUnavailable', 'code': 503}
+        resource, name = operation['resource'], operation.get('name', '')
+        scope = operation.get('scope')
+        if operation['method'] != 'GET':
+            return 501, {'apiVersion': 'v1', 'kind': 'Status', 'status': 'Failure', 'reason': 'NotImplemented', 'code': 501}
+        if resource == 'agentgroups' and not name:
+            return 200, {'apiVersion': 'meta.k8s.io/v1', 'kind': 'PartialObjectMetadataList',
+                         'items': [{'apiVersion': 'meta.k8s.io/v1', 'kind': 'PartialObjectMetadata',
+                                    'metadata': item['metadata']} for item in (cls.group(n) for n in cls.uids)]}
+        if resource == 'agentgroups' and name in cls.uids and scope == {'groupName': name, 'groupUID': cls.uids[name]}:
+            return 200, cls.group(name)
+        if resource == 'namespaces' and name.startswith('agentrally-'):
+            group_name = name.removeprefix('agentrally-')
+            if group_name in cls.uids and scope == {'groupName': group_name, 'groupUID': cls.uids[group_name]}:
+                uid = cls.namespace_uid if group_name == 'demo' else 'other-namespace-uid'
+                return 200, {'metadata': {'name': name, 'uid': uid, 'resourceVersion': '1'},
+                             'group': {**scope, 'namespaceUID': uid}}
+        return 404, {'apiVersion': 'v1', 'kind': 'Status', 'status': 'Failure', 'reason': 'NotFound', 'code': 404}
+
+
+def connector_worker(backend, cluster, token, stopped):
+    base = backend + '/internal/connectors/' + cluster
+    while not stopped.is_set():
+        try:
+            status, operation = request(base + '/requests', token=token, timeout=35)
+            if status == 204:
+                continue
+            if status != 200:
+                time.sleep(.2)
+                continue
+            code, body = OperatorFixture.execute(cluster, operation)
+            response = {'id': operation['id'], 'status': code, 'body': body}
+            request(base + '/responses', 'POST', response, token=token)
+        except (OSError, ValueError):
+            time.sleep(.2)
 
 
 class MCP(JSONHandler):
@@ -151,11 +164,9 @@ class MCP(JSONHandler):
         self.send({'jsonrpc': '2.0', 'id': body['id'], 'result': result})
 
 
-def serve(stack, handler, context=None):
+def serve(stack, handler):
     server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
     server.daemon_threads = True
-    if context:
-        server.socket = context.wrap_socket(server.socket, server_side=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     stack.callback(server.server_close)
     stack.callback(server.shutdown)
@@ -235,33 +246,17 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='agentrally-tool-gateway-') as directory, ExitStack() as stack:
         root = Path(directory)
-        key, cert = root / 'key.pem', root / 'cert.pem'
-        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(key),
-                        '-out', str(cert), '-days', '1', '-subj', '/CN=localhost',
-                        '-addext', 'subjectAltName=IP:127.0.0.1'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(cert, key)
-        kube = serve(stack, Kubernetes, context)
         one, two = serve(stack, MCP), serve(stack, MCP)
-        kubeconfig = root / 'kubeconfig'
-        kubeconfig.write_text(json.dumps({'apiVersion': 'v1', 'kind': 'Config', 'current-context': 'fixture',
-            'clusters': [{'name': 'fixture', 'cluster': {'server': f'https://127.0.0.1:{kube.server_port}',
-                'certificate-authority-data': base64.b64encode(cert.read_bytes()).decode()}}],
-            'users': [{'name': 'fixture', 'user': {'token': 'fixture-only-token'}}],
-            'contexts': [{'name': 'fixture', 'context': {'cluster': 'fixture', 'user': 'fixture'}}]}))
         connections = root / 'clusters.json'
-        westconfig = root / 'west-kubeconfig'
-        west = json.loads(kubeconfig.read_text())
-        west['clusters'][0]['cluster']['server'] += '/west'
-        westconfig.write_text(json.dumps(west))
-        connections.write_text(json.dumps([{'id': 'east', 'name': 'Local fixture', 'kubeconfig': str(kubeconfig)},
-            {'id': 'west', 'name': 'Second local fixture', 'kubeconfig': str(westconfig)}]))
+        connections.write_text(json.dumps([{'id': 'east', 'name': 'Local fixture'},
+            {'id': 'west', 'name': 'Second local fixture'}]))
         backend, console, control, data, sync, stats, ready, admin = [f'http://127.0.0.1:{free_port()}' for _ in range(8)]
         control_token = secrets.token_urlsafe(32)
         origins = [f'http://127.0.0.1:{server.server_port}' for server in [one, two]]
         config = root / 'gateway.json'
         env = {**backend_environment(directory, backend, console),
             'AGENTRALLY_CLUSTERS_FILE': str(connections), 'AGENTRALLY_TOOL_GATEWAY_ENABLED': 'true',
+            'AGENTRALLY_CREDENTIAL_KEY': base64.b64encode(secrets.token_bytes(32)).decode(),
             'AGENTRALLY_TOOL_GATEWAY_PUBLIC_URL': 'https://tools.example',
             'AGENTRALLY_TOOL_GATEWAY_CONTROL_URL': control, 'AGENTRALLY_TOOL_GATEWAY_CONTROL_ADDR': control.removeprefix('http://'),
             'AGENTRALLY_TOOL_GATEWAY_CONTROL_TOKEN': control_token, 'AGENTRALLY_TOOL_GATEWAY_DATA_URL': data,
@@ -274,6 +269,14 @@ def main():
         login = request(console + '/v1/auth/login', 'POST', {'username': 'admin', 'password': 'platform-e2e-test-password'})
         assert login[0] == 200, login
         token = login[1]['token']
+        stopped = threading.Event()
+        stack.callback(stopped.set)
+        for cluster in ('east', 'west'):
+            issued = request(console + '/v1/clusters/' + cluster + '/connector-tokens', 'POST', {'name': 'gateway-fixture'}, token)
+            assert issued[0] == 201, issued
+            threading.Thread(target=connector_worker, args=(backend, cluster, issued[1]['token'], stopped), daemon=True).start()
+        eventually(lambda: request(console + '/v1/clusters', token=token)[1]['items'],
+                   lambda clusters: len(clusters) == 2 and all(c['connectionState'] == 'Online' for c in clusters))
         base = console + '/v1/clusters/east/agent-groups/demo'
         gateway = base + '/tool-gateway'
         assert request(control + '/config')[0] == 401
@@ -287,13 +290,14 @@ def main():
         data_process = spawn(stack, [args.agentgateway, '-f', str(config)], gateway_env, args.output / 'agentgateway.log')
         eventually(lambda: request(ready + '/healthz/ready')[0], lambda code: code == 200)
         targets = [{'name': 'one', 'url': origins[0] + '/mcp', 'allowedTools': ['echo'],
-                    'credential': {'type': 'bearer', 'secretName': 'tools', 'secretKey': 'token'}},
+            'credential': {'type': 'bearer', 'value': 'fixture-upstream-token'}},
                    {'name': 'two', 'url': origins[1] + '/mcp', 'allowedTools': ['echo']}]
         def save(version, enabled=True, sources=None):
             result = request(gateway, 'PUT', {'version': version, 'enabled': enabled, 'targets': targets if sources is None else sources}, token)
             assert result[0] == 200, result
             return result[1]['group']
         group = save(0)
+        targets[0]['credential'] = group['targets'][0]['credential']
         west_gateway = console + '/v1/clusters/west/agent-groups/demo/tool-gateway'
         west_group = request(west_gateway, 'PUT', {'version': 0, 'enabled': True, 'targets': [targets[1]]}, token)
         assert west_group[0] == 200, west_group
@@ -339,20 +343,22 @@ def main():
         group = save(group['version'])
         eventually(lambda: rpc('tools/list'), lambda result: result[0] == 200)
         # One slow/unreachable cluster must not block another cluster's policy refresh.
-        Kubernetes.west_available.clear()
+        OperatorFixture.west_available.clear()
         try:
             group = save(group['version'])
             eventually(lambda: rpc('tools/list'), lambda result: result[0] == 200, timeout=9)
         finally:
-            Kubernetes.west_available.set()
+            OperatorFixture.west_available.set()
         # Both supported outbound credential types use the selected service key.
-        api_targets = [{**targets[0], 'credential': {**targets[0]['credential'], 'type': 'apiKey'}}, targets[1]]
+        api_targets = [{**targets[0], 'credential': {'type': 'apiKey', 'value': 'fixture-upstream-token'}}, targets[1]]
         group = save(group['version'], sources=api_targets)
         auth_before, keys_before = len(MCP.auth), len(MCP.keys)
         eventually(lambda: rpc('tools/list'), lambda result: result[0] == 200)
         assert all(value is None for port, value, cookie in MCP.auth[auth_before:] if port == one.server_port)
         assert all(value == 'fixture-upstream-token' for port, value in MCP.keys[keys_before:] if port == one.server_port)
+        targets[0]['credential'] = {'type': 'bearer', 'value': 'fixture-upstream-token'}
         group = save(group['version'])
+        targets[0]['credential'] = group['targets'][0]['credential']
         eventually(lambda: rpc('tools/list'), lambda result: result[0] == 200)
         # A failed upstream is observable, and restoring the config recovers access.
         group = save(group['version'], sources=[{**targets[0], 'url': origins[0] + '/unavailable'}, targets[1]])
@@ -364,17 +370,14 @@ def main():
         assert rpc('tools/list')[0] != 200
         group = save(group['version'])
         eventually(lambda: rpc('tools/list'), lambda result: result[0] == 200)
-        Kubernetes.secret_uid = 'recreated-secret'
-        assert rpc('tools/list')[0] != 200, 'Recreated Secret inherited credentials'
-        Kubernetes.secret_uid = 'credential-uid'
-        Kubernetes.namespace_uid = 'recreated-namespace'
+        OperatorFixture.namespace_uid = 'recreated-namespace'
         assert rpc('tools/list')[0] != 200, 'Recreated Namespace inherited scope'
         assert request(gateway, token=token)[1]['group']['version'] == 0, 'Namespace recreation did not create a fresh binding'
-        Kubernetes.namespace_uid = 'demo-namespace-uid'
-        Kubernetes.uids['demo'] = 'recreated-group'
+        OperatorFixture.namespace_uid = 'demo-namespace-uid'
+        OperatorFixture.uids['demo'] = 'recreated-group'
         assert rpc('tools/list')[0] != 200, 'Recreated Group inherited scope'
         assert request(gateway, token=token)[1]['group']['version'] == 0
-        Kubernetes.uids['demo'] = 'demo-group-uid'
+        OperatorFixture.uids['demo'] = 'demo-group-uid'
         member = request(console + '/v1/auth/register', 'POST', {'username': 'member', 'password': 'member-fixture-password'})
         assert member[0] == 201, member
         member_id = member[1]['id']
@@ -407,7 +410,9 @@ def main():
         # Real process restart preserves configuration and revoked credentials.
         stop(process)
         process = start(stack, args.backend, env, backend)
-        assert rpc('tools/list')[0] == 401
+        eventually(lambda: request(console + '/v1/clusters', token=token)[1]['items'],
+                   lambda clusters: len(clusters) == 2 and all(c['connectionState'] == 'Online' for c in clusters), timeout=35)
+        eventually(lambda: rpc('tools/list')[0], lambda code: code == 401, timeout=35)
         assert request(gateway, token=token)[1]['group']['version'] == group['version']
         if args.chromium:
             browser_check(console, args.chromium, origins[1] + '/mcp', args.output / 'screenshots')
@@ -417,7 +422,8 @@ def main():
         assert rpc('tools/list', credential=live_key)[0] != 200, 'Authorizer outage failed open'
         process = start(stack, args.backend, {**env, 'AGENTRALLY_TOOL_GATEWAY_ENABLED': 'false',
             'AGENTRALLY_TOOL_GATEWAY_ALLOWED_ORIGINS': 'unused invalid config', 'AGENTRALLY_TOOL_GATEWAY_PORT': 'unused'}, backend)
-        assert request(gateway, token=token)[1]['available'] is False
+        eventually(lambda: request(gateway, token=token),
+                   lambda result: result[0] == 200 and result[1].get('available') is False, timeout=35)
         assert rpc('tools/list', credential=live_key)[0] != 200, 'Disabling the installation admitted old keys'
         logs = '\n'.join((args.output / name).read_text() for name in ['agentgateway.log', 'sync.log'])
         assert all(value not in logs for value in [calling_key, live_key, control_token, member_key[1]['key'], 'fixture-upstream-token']), 'Credential value appeared in a runtime log'

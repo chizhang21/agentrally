@@ -94,6 +94,11 @@ spec:
               value: ":{{ .Values.backend.service.port }}"
             - name: AGENTRALLY_AUTH_REGISTRATION_ENABLED
               value: {{ .Values.backend.auth.registrationEnabled | quote }}
+            - name: AGENTRALLY_CREDENTIAL_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-credential-key" (include "agentrally.backend.fullname" .)) .Values.backend.credentialKeySecret | quote }}
+                  key: key
             - name: AGENTRALLY_BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE
               value: {{ .Values.backend.auth.bootstrapAdmin.requirePasswordChange | quote }}
             - name: AGENTRALLY_BOOTSTRAP_ADMIN_USERNAME
@@ -162,11 +167,6 @@ spec:
             - name: cluster-config
               mountPath: /etc/agentrally/connections
               readOnly: true
-            {{- range .Values.backend.clusters }}
-            - name: cluster-{{ .id }}
-              mountPath: /etc/agentrally/clusters/{{ .id }}
-              readOnly: true
-            {{- end }}
             {{- end }}
             {{- if eq .Values.backend.storage.type "sqlite" }}
             - name: metadata
@@ -194,14 +194,6 @@ spec:
         - name: cluster-config
           configMap:
             name: {{ (include "agentrally.backend.fullname" .) }}-clusters
-        {{- range .Values.backend.clusters }}
-        - name: cluster-{{ .id }}
-          secret:
-            secretName: {{ .kubeconfigSecret | quote }}
-            items:
-              - key: kubeconfig
-                path: kubeconfig
-        {{- end }}
         {{- end }}
         {{- if eq .Values.backend.storage.type "sqlite" }}
         - name: metadata

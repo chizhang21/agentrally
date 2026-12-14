@@ -504,7 +504,7 @@ function clusterOverview() {
             ),
           ],
         ]) +
-          `<div class="card-body"><p class="summary-note">${escape(t("Connection status reflects access to the cluster API."))}</p>${cluster?.reason ? notice(t(cluster.reason), "warn") : ""}</div>`,
+          `<div class="card-body"><p class="summary-note">${escape(t("Connection status reflects the Operator Connector."))}</p>${cluster?.reason ? notice(t(cluster.reason), "warn") : ""}</div>`,
         link(
           clusterURL(route.clusterId, "capabilities"),
           t("View capabilities"),
@@ -686,6 +686,28 @@ function render() {
         "Resource summary for this cluster. Counts include resources visible to your account.",
       );
       body += clusterOverview();
+      if (auth.session.user.platformAdmin && state.connectorTokens) {
+        body += card(
+          t("Connector credentials"),
+          table(
+            ["Name", "Token prefix", "Status", "Actions"],
+            state.connectorTokens.map((item) => [
+              escape(item.name),
+              code(item.prefix),
+              escape(t(item.revokedAt ? "Revoked" : "Active")),
+              item.revokedAt
+                ? ""
+                : button("revoke-connector-token", "Revoke", item.id),
+            ]),
+          ) +
+            notice(
+              t(
+                "Issue a token here, then place it in the Operator installation Secret. Token values are shown once.",
+              ),
+            ),
+          button("issue-connector-token", "Issue connector token"),
+        );
+      }
     } else {
       if (route.tab === "agent-groups") {
         if (!state.groupIssues?.length)
@@ -855,11 +877,13 @@ function render() {
         !group.metadata.deletionTimestamp &&
         conditionState(group) === "True"
       )
-        pageActions += button("create-secret", "Create Secret");
+        pageActions +=
+          button("create-secret", "Create Secret") +
+          button("create-registry-secret", "Create registry Secret");
       body += notice(
         t(
           route.tab === "secrets"
-            ? "Create a Secret here or through Kubernetes. Only names and keys are displayed; select a reference when configuring environment variables."
+            ? "Create a Secret here or through Kubernetes. Existing Secret values and key names are never read back; enter the key name when configuring a reference."
             : "These resources are managed through Kubernetes or GitOps. Select existing references when creating an AgentInstance.",
         ),
       );
@@ -867,7 +891,7 @@ function render() {
         t(route.tab === "secrets" ? "Secrets" : "Persistent volume claims"),
         table(
           route.tab === "secrets"
-            ? ["Name", "Details"]
+            ? ["Name", "Details", "Actions"]
             : [
                 "Name",
                 "PVC status",
@@ -879,7 +903,21 @@ function render() {
           state.references.map((item) => [
             code(item.name),
             ...(route.tab === "secrets"
-              ? [escape((item.keys || []).join(", "))]
+              ? [
+                  escape(
+                    t(
+                      item.managed
+                        ? "Managed by AgentRally"
+                        : "External Secret",
+                    ),
+                  ),
+                  state.group.role === "Owner" &&
+                  item.managed &&
+                  !item.deleting &&
+                  !group.metadata.deletionTimestamp
+                    ? button("delete-secret", "Delete Secret", item.name)
+                    : "",
+                ]
               : [
                   escape(
                     item.deleting
@@ -1232,6 +1270,18 @@ async function refresh({ background = false } = {}) {
           next.users = (await api.request("/v1/users", { signal })).items;
       }
     } else if (route.kind === "cluster") {
+      if (route.tab === "overview" && auth.session.user.platformAdmin) {
+        try {
+          next.connectorTokens = (
+            await api.request(
+              `/v1/clusters/${encodeURIComponent(route.clusterId)}/connector-tokens`,
+              { signal },
+            )
+          ).items;
+        } catch (error) {
+          if (error.status !== 404) throw error;
+        }
+      }
       if (["capabilities", "events"].includes(route.tab))
         next.capabilities = (
           await api.request(
@@ -1311,9 +1361,6 @@ async function refresh({ background = false } = {}) {
               ? api.request(`${base}/tool-gateway/keys`, { signal })
               : Promise.resolve({ items: [] }),
             next.group.role === "Owner"
-              ? api.request(`${base}/secrets`, { signal })
-              : Promise.resolve({ items: [] }),
-            next.group.role === "Owner"
               ? api.request(`${base}/members`, { signal })
               : Promise.resolve({ items: [] }),
           ]);
@@ -1322,8 +1369,7 @@ async function refresh({ background = false } = {}) {
           else next.gatewayMetricsError = requests[0].reason.message;
           for (const [index, key] of [
             [1, "gatewayKeys"],
-            [2, "references"],
-            [3, "members"],
+            [2, "members"],
           ]) {
             if (requests[index].status === "rejected")
               throw requests[index].reason;
@@ -1459,7 +1505,6 @@ async function handle(action, name) {
       api,
       base,
       view: state.gateway,
-      secrets: state.references,
       members: state.members,
       modal,
       refresh,
@@ -1471,6 +1516,41 @@ async function handle(action, name) {
     });
   }
   if (action === "refresh") return refresh();
+  if (action === "issue-connector-token") {
+    const path = `/v1/clusters/${encodeURIComponent(route.clusterId)}/connector-tokens`;
+    return modal(
+      "Issue connector token",
+      field("name", "Name", "", "required maxlength=80"),
+      async (form) => {
+        const result = await api.request(path, {
+          method: "POST",
+          body: { name: form.name },
+        });
+        $("fields").innerHTML =
+          notice(t("Copy this token now. It will not be shown again.")) +
+          code(result.token);
+        $("submit").textContent = t("Done");
+        onSave = async () => true;
+        await refresh();
+        return false;
+      },
+    );
+  }
+  if (action === "revoke-connector-token") {
+    const path = `/v1/clusters/${encodeURIComponent(route.clusterId)}/connector-tokens/${encodeURIComponent(name)}`;
+    return modal(
+      "Revoke connector token",
+      notice(
+        t(
+          "The Operator using this token will disconnect immediately. Revoke it after installing a replacement.",
+        ),
+      ),
+      async () => {
+        await api.request(path, { method: "DELETE" });
+        await refresh();
+      },
+    );
+  }
   if (
     ["create-instance", "create-definition"].includes(action) &&
     !route.groupName
@@ -1559,6 +1639,79 @@ async function handle(action, name) {
         await api.request(`${base}/secrets`, {
           method: "POST",
           body: { name: form.name, data: { [form.key]: form.value } },
+        });
+        await refresh();
+      },
+    );
+  }
+  if (action === "delete-secret") {
+    const secret = state.references?.find((item) => item.name === name);
+    if (!secret?.managed || state.group.role !== "Owner") return;
+    return modal(
+      "Delete Secret",
+      notice(
+        t(
+          "Update workload references before deleting {name}. Running Agents may retain credentials already loaded into memory.",
+          { name },
+        ),
+      ),
+      async () => {
+        await api.request(`${base}/secrets/${encodeURIComponent(name)}`, {
+          method: "DELETE",
+          headers: { "If-Match": `"${secret.resourceVersion}"` },
+        });
+        toast("Deletion requested.");
+        await refresh();
+      },
+      "Delete",
+    );
+  }
+  if (action === "create-registry-secret") {
+    return modal(
+      "Create registry Secret",
+      field("name", "Name", "", "required") +
+        field(
+          "server",
+          "Registry server",
+          "",
+          'required placeholder="registry.example.com"',
+        ) +
+        field("username", "Registry username", "", "required") +
+        field(
+          "password",
+          "Registry password",
+          "",
+          'type="password" autocomplete="new-password" required',
+        ) +
+        notice(
+          t(
+            "Registry credentials are write-only. Update image pull references before retiring an old Secret.",
+          ),
+        ),
+      async (form) => {
+        const bytes = new TextEncoder().encode(
+          `${form.username}:${form.password}`,
+        );
+        const auth = btoa(
+          Array.from(bytes, (value) => String.fromCharCode(value)).join(""),
+        );
+        await api.request(`${base}/secrets`, {
+          method: "POST",
+          body: {
+            name: form.name,
+            type: "kubernetes.io/dockerconfigjson",
+            data: {
+              ".dockerconfigjson": JSON.stringify({
+                auths: {
+                  [form.server]: {
+                    username: form.username,
+                    password: form.password,
+                    auth,
+                  },
+                },
+              }),
+            },
+          },
         });
         await refresh();
       },

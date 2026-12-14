@@ -33,9 +33,11 @@ def stop(process):
         process.wait(timeout=10)
 
 
-def start(stack, binary, env, origin):
-    process = subprocess.Popen([str(binary)], env=env, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL)
+def start(stack, binary, env, origin, log_path=None):
+    log = open(log_path, 'w') if log_path else subprocess.DEVNULL
+    if log_path:
+        stack.callback(log.close)
+    process = subprocess.Popen([str(binary)], env=env, stdout=log, stderr=subprocess.STDOUT)
     stack.callback(stop, process)
     for _ in range(100):
         assert process.poll() is None, 'platform component exited before readiness'

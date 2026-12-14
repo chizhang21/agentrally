@@ -167,7 +167,7 @@ func TestOpenShiftAndExternalUpstreamOverrides(t *testing.T) {
 }
 
 func TestLongReleaseNamesKeepReferencesAndRetainedResourcesValid(t *testing.T) {
-	resources := render(t, strings.Repeat("a", 53), "--set", "backend.clusters[0].id=east,backend.clusters[0].name=East,backend.clusters[0].kubeconfigSecret=east-connection")
+	resources := render(t, strings.Repeat("a", 53), "--set", "backend.clusters[0].id=east,backend.clusters[0].name=East")
 	for _, resource := range resources {
 		if resource.GetKind() != "Deployment" || !strings.HasSuffix(resource.GetName(), "-ui") {
 			continue
@@ -229,13 +229,33 @@ func TestUnavailableSDKAndRemovedClusterTransportAreRejected(t *testing.T) {
 	}
 	_, source, _, _ := runtime.Caller(0)
 	chart := filepath.Join(filepath.Dir(source), "../../../charts/agentrally")
-	for _, override := range []string{
-		"backend.e2b.enabled=true",
-		"backend.clusters[0].id=east,backend.clusters[0].name=East,backend.clusters[0].kubeconfigSecret=connection,backend.clusters[0].executionGateway.url=https://private.example:9443",
-	} {
+	for _, override := range []string{"backend.e2b.enabled=true", "backend.clusters[0].id=east,backend.clusters[0].name=East,backend.clusters[0].kubeconfigSecret=connection"} {
 		out, err := exec.Command("helm", "template", "demo", chart, "--set", override).CombinedOutput()
-		if err == nil || !strings.Contains(string(out), "execution access is unavailable") {
+		if err == nil || !strings.Contains(string(out), "execution access is unavailable") && !strings.Contains(string(out), "public id/name only") {
 			t.Fatalf("unsupported installation accepted: %v %s", err, out)
+		}
+	}
+}
+
+func TestConnectorOnlyClusterConfigurationHasNoKubernetesCredentials(t *testing.T) {
+	resources := render(t, "demo", "--set", "backend.clusters[0].id=east,backend.clusters[0].name=East")
+	deployment := resources["Deployment/demo-backend"]
+	if deployment == nil || resources["ConfigMap/demo-backend-clusters"] == nil || resources["Secret/demo-backend-credential-key"] == nil {
+		t.Fatal("Connector installation resources missing")
+	}
+	config, _, _ := unstructured.NestedString(resources["ConfigMap/demo-backend-clusters"].Object, "data", "connections.json")
+	if config != `[{"id":"east","name":"East"}]` {
+		t.Fatalf("cluster configuration contains more than public identity: %s", config)
+	}
+	containers, _, _ := unstructured.NestedSlice(deployment.Object, "spec", "template", "spec", "containers")
+	for _, item := range containers[0].(map[string]any)["volumeMounts"].([]any) {
+		if strings.Contains(strings.ToLower(item.(map[string]any)["name"].(string)), "kubeconfig") {
+			t.Fatal("backend still mounts execution-cluster kubeconfig")
+		}
+	}
+	for _, item := range resources {
+		if item.GetKind() == "ClusterRole" || item.GetKind() == "ClusterRoleBinding" {
+			t.Fatal("platform chart grants execution-cluster RBAC")
 		}
 	}
 }

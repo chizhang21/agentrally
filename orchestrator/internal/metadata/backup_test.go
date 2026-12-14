@@ -49,9 +49,22 @@ func TestNativeSnapshotRoundTripAndFailedImportRollsBack(t *testing.T) {
 	if err := source.SaveToolGatewayKey(ctx, key); err != nil {
 		t.Fatal(err)
 	}
+	tokenID, _ := api.NewID()
+	tokenHash := strings.Repeat("b", 64)
+	if err := source.CreateConnectorToken(ctx, ConnectorToken{ID: tokenID, ClusterID: "east", Name: "operator", Prefix: "arconn_example", Hash: tokenHash, CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	credentialID, _ := api.NewID()
+	credential := ManagedCredential{ID: credentialID, GroupID: id, Origin: "https://mcp.example", Kind: "bearer", KeyVersion: 1, Nonce: "nonce", Ciphertext: "ciphertext"}
+	if err := source.CreateManagedCredential(ctx, credential); err != nil {
+		t.Fatal(err)
+	}
 	snapshot, err := Export(ctx, source)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if snapshot.FormatVersion != 6 || len(snapshot.ConnectorTokens) != 1 || len(snapshot.ManagedCredentials) != 1 {
+		t.Fatal("Connector and management credentials missing from snapshot")
 	}
 	restored := open("restored")
 	if err := Import(ctx, restored, snapshot); err != nil {
@@ -68,6 +81,14 @@ func TestNativeSnapshotRoundTripAndFailedImportRollsBack(t *testing.T) {
 	restoredKey, err := restored.ToolGatewayKey(ctx, key.Hash)
 	if err != nil || restoredKey.RevokedAt == nil {
 		t.Fatal("gateway restore resurrected a calling credential", err)
+	}
+	restoredToken, err := restored.ConnectorTokenByHash(ctx, tokenHash)
+	if err != nil || restoredToken.RevokedAt == nil {
+		t.Fatal("restored Connector token remained active", err)
+	}
+	restoredCredential, err := restored.ManagedCredential(ctx, credentialID)
+	if err != nil || restoredCredential.Ciphertext != credential.Ciphertext || restoredCredential.GroupID != id {
+		t.Fatal("encrypted management credential was not restored", err)
 	}
 	failed := open("failed")
 	snapshot.Sessions = []Session{{Hash: "invalid", Username: "owner", ExpiresAt: time.Now()}}

@@ -13,12 +13,12 @@ data:
     {{- end }}
     {{- $_ := set $ids .id true }}
     {{- $_ := required "clusters[].name is required" .name }}
-    {{- $_ := required "clusters[].kubeconfigSecret is required" .kubeconfigSecret }}
-    {{- $connection := dict "id" .id "name" .name "kubeconfig" (printf "/etc/agentrally/clusters/%s/kubeconfig" .id) }}
-    {{- if .context }}{{- $_ := set $connection "context" .context }}{{- end }}
-    {{- if hasKey . "executionGateway" }}
-    {{- fail "Remove clusters[].executionGateway: cluster execution access is unavailable in this release" }}
+    {{- range $field := keys . }}
+    {{- if not (has $field (list "id" "name")) }}
+    {{- fail "backend.clusters contains public id/name only; remove kubeconfig and execution gateway settings" }}
     {{- end }}
+    {{- end }}
+    {{- $connection := dict "id" .id "name" .name }}
     {{- $connections = append $connections $connection }}
     {{- end }}
     {{ $connections | toJson }}

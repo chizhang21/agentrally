@@ -1,8 +1,8 @@
 # Architecture
 
-The operator's current native CRDs are the execution contract. The backend
-currently connects directly to administrator-configured Kubernetes clusters;
-the console uses the backend's authenticated public API. Backend and console
+The Operator's current native CRDs and outbound Connector are the execution
+contract. The backend accepts authenticated Operator connections and uses them
+for scoped management requests; the console uses the backend's public API. Backend and console
 share a repository and release; the Operator remains independently installed.
 
 ## Thin platform scope
@@ -67,11 +67,11 @@ clusters. There is no additional execution-access chart in this repository.
 
 ## Domain and ownership
 
-- Cluster (current implementation): stable administrator-chosen DNS label, display name, mounted
-  kubeconfig and optional context. Connections are loaded from `AGENTRALLY_CLUSTERS_FILE`.
-  Credentials stay in mounted files, outside SQL, API responses and the browser.
-  Only static embedded credentials are accepted; exec/auth-provider plugins and
-  insecure TLS are rejected. Changing this file requires a backend restart.
+- Cluster: stable administrator-chosen DNS label and display name loaded from
+  `AGENTRALLY_CLUSTERS_FILE`. The Operator polls outbound with a cluster-bound
+  runtime bearer token.
+  The backend stores only credential hashes. Administrators can revoke a runtime
+  credential without removing the workloads. Changing configured cluster identities requires a backend restart.
 - AgentGroup: cluster-scoped `arally.io/v1alpha1`, native name, immutable
   optional `spec.namespace` (validated by the pinned Operator schema), native quota and NetworkPolicy. Kubernetes owns
   desired state and observations. The backend stores only platform membership,
@@ -87,15 +87,16 @@ clusters. There is no additional execution-access chart in this repository.
   Persistent workspaces pin the initial revision. Updates use
   resourceVersion; deletes use exact UID/resourceVersion preconditions. Core owns
   execution Pods and volumes. Configuration acceptance is distinct from readiness.
-- Secret/PVC: existing Kubernetes objects in the managed namespace. The backend
-  lists reference metadata only, never Secret values. Secret creation accepts write-only values, stores an Opaque Secret in the group
-  namespace, and returns only reference metadata. PVC provisioning and Secret
-  rotation use Kubernetes/GitOps; workload specs contain references.
+- Secret/PVC: existing Kubernetes objects in the managed namespace. The Connector
+  returns reference metadata only, never Secret values. Secret creation accepts
+  write-only values in the Group namespace; Owner deletion requires the matching
+  creation operation and exact UID/resourceVersion. PVC provisioning follows the native
+  workspace contract; workload specs contain references.
 - ClusterCapabilities: read-only native inventory and section conditions. API
   reachability and observed capability configuration do not prove execution.
 - Platform user/session: existing password, session revocation, CSRF and origin
   rules remain. Owner/Member grants live in SQL. Administrators can authorize
-  existing GitOps groups. Kubernetes RBAC constrains the backend's cluster account.
+  existing GitOps groups. Kubernetes RBAC constrains the Operator Connector worker.
 
 ## Public interfaces
 
@@ -109,10 +110,12 @@ clusters. There is no additional execution-access chart in this repository.
 - `GET/POST .../instances`, `GET/PUT/DELETE .../instances/{name}`.
   Existing `/workloads` routes alias Instances; they do not accept the removed inline AgentClaim spec.
 - `GET .../secrets` and `GET .../pvcs`: metadata/reference inventory.
-- `POST .../secrets`: `{name, data: {key: plaintext}}`, authenticated group Member/Owner,
+- `POST .../secrets`: `{name, type?, data: {key: plaintext}}`, authenticated group Member/Owner,
   same namespace/UID ownership checks, create-only, return names/keys, never values.
-  Invalid name/key/empty data returns 400/422; existing name returns 409. No SQL
-  persistence or body logging. Request values go directly into the native Secret.
+  Invalid name/key/empty data returns 400/422; existing name returns 409. Values
+  are not stored in SQL or logs; creation operation metadata is retained.
+- `DELETE .../secrets/{name}`: Owner only, with `If-Match`, exact Secret UID and
+  a matching Connector creation record. External Secrets are not deletable.
 
 Creation takes `{name, spec}`. Replacement takes `{resourceVersion, spec}`;
 deletion requires `If-Match: <resourceVersion>`. Successful writes acknowledge
@@ -125,16 +128,16 @@ and the SQL membership identity. Members cannot change group policy or grants.
 ```mermaid
 flowchart LR
     UI[Console or API client] --> Backend[Authentication and UID-bound authorization]
-    Backend --> Kubernetes[Kubernetes API: CRs and references]
+    Backend --> Connector[Outbound Operator Connector: scoped management requests]
+    Connector --> Kubernetes[Kubernetes API: CRs and references]
     Kubernetes --> Operator[AgentRally Operator: group and workload reconciliation]
     Operator --> Core[agent-sandbox Core: Sandbox and Pod lifecycle]
     Backend --> SQL[SQL: users, sessions and group grants]
 ```
 
-Status flows back through Kubernetes live reads. The backend owns account and
-access management; the operator owns cluster-local reconciliation. Optional
-operator outbound transport is independent of this backend's direct-cluster API.
-The backend does not implement its connector protocol.
+Status flows back through Connector reads of Kubernetes state. The backend owns
+account and access management; the Operator owns cluster-local reconciliation.
+The backend never opens an execution-cluster Kubernetes connection.
 
 Native schemas in `api/schemas` are versioned snapshots of Operator CRDs;
 Kubernetes performs strict spec validation. Read-only discovery is advisory:
@@ -183,25 +186,25 @@ make check-operator-contract AGENTRALLY_OPERATOR_DIR=/path/to/agentrally-operato
 ```
 
 Synchronization renders the Operator's Helm chart, selects the served
-`arally.io/v1alpha1` schema of each of the four CRDs, and updates native snapshots
+`arally.io/v1alpha1` schema of each of the five CRDs, and updates native snapshots
 and OpenAPI. Contract checks compare those same rendered schemas. No Operator Go
 module is linked into the backend. The cross-repository CI workflow accepts an
 explicit Operator repository and commit/tag.
 
 The backend reads `AgentGroup.status.namespace` before namespaced operations,
-then verifies the Namespace's controller owner against the group's exact UID.
-It waits for the Operator to report a namespace rather than deriving its name.
+then requests a Connector-verified Namespace identity bound to the Group UID.
+Persistent Groups additionally pin `status.namespaceUID`; their Namespace has no
+Group ownerReference. The backend waits for Operator status rather than deriving a name.
 The optional spec.namespace remains immutable, including whether it was supplied.
 
 The console edits template/container or templateRef in Definitions and definitionRef
 and execution-specific overrides in Instances. Operating mode has no form selector;
 create-only, start, suspend and resume express intent. Configuration edits preserve
 mode and native fields. Explicit restartToken requests execution replacement. It does not implement allocation or restart reconciliation.
-Direct cluster access is an implementation gap, not the intended platform
-boundary. The Orchestrator should communicate only with each Operator through its
-outbound Connector, then remove backend kubeconfigs and execution-cluster RBAC.
-The current Connector lacks scoped namespaced creation and Secret/PVC management;
-those contracts must be completed before the existing flows can switch over.
+The Orchestrator communicates with each Operator only through its outbound
+Connector. Scoped CR management, Secret metadata/create/delete and PVC reference
+reads follow the Operator's restricted management contract. Invocation remains a
+separate, preview-only capability and is not advertised as production execution.
 
 Contract, unit and browser-fixture checks establish source compatibility. Release
 validation must additionally exercise creation, Secret references, configuration

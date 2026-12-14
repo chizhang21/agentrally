@@ -68,5 +68,9 @@ type Repository interface {
 	ToolGatewayKey(context.Context, string) (*ToolGatewayKey, error)
 	ToolGatewayKeys(context.Context, string) ([]ToolGatewayKey, error)
 	SaveToolGatewayKey(context.Context, *ToolGatewayKey) error
+	AllConnectorTokens(context.Context) ([]ConnectorToken, error)
+	CreateConnectorToken(context.Context, ConnectorToken) error
+	ManagedCredentials(context.Context) ([]ManagedCredential, error)
+	CreateManagedCredential(context.Context, ManagedCredential) error
 	Ping(context.Context) error
 }

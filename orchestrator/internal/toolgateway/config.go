@@ -72,7 +72,7 @@ func (s *Service) groupRoutes(ctx context.Context, g *api.ToolGatewayGroup) ([]a
 		// Explicit Host also prevents the public listener authority reaching tools.
 		policies := object{"requestHeaderModifier": object{"remove": remove, "set": object{"host": upstream.Host}}, "http": object{"requestTimeout": "5m"}}
 		if t.Credential != nil {
-			value, e := s.secret(ctx, g, t.Credential)
+			value, e := s.credentialValue(ctx, g, t)
 			if e != nil {
 				return nil, e
 			}

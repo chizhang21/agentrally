@@ -34,7 +34,7 @@ func (s *Service) Test(ctx context.Context, p nativeapp.Principal, ref nativeapp
 				return nil, failure(409, "INVALID_TARGET", "Tool source origin is not approved for this installation")
 			}
 			if t.Credential != nil {
-				if _, err = s.secret(ctx, g, t.Credential); err != nil {
+				if _, err = s.credentialValue(ctx, g, t); err != nil {
 					return nil, err
 				}
 			}

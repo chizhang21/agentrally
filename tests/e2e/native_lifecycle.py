@@ -1,23 +1,24 @@
-"""Real browser -> Go UI -> backend -> restricted SA -> Operator/Core -> PVC.
+"""Real browser -> Go UI -> backend -> outbound Operator Connector -> Core/PVC.
 
 Run only inside scripts/test-native-kind.sh, against its disposable local cluster.
 No Kubernetes API, controller or browser network fixtures are used here.
 """
 import argparse
 from contextlib import ExitStack
-import copy
 import json
 import os
 from pathlib import Path
 import secrets
+import ssl
 import subprocess
 import tempfile
 import time
 import traceback
 from urllib.parse import urlparse
+from urllib.request import HTTPSHandler, ProxyHandler, build_opener
 
 from playwright.sync_api import sync_playwright
-from processes import ROOT, backend_environment, free_port, start
+from processes import backend_environment, free_port, start
 
 
 def wait(label, check, timeout=180):
@@ -43,6 +44,8 @@ def main():
     parser.add_argument('--runtime-image', required=True)
     parser.add_argument('--orchestrator-binary', required=True)
     parser.add_argument('--ui-binary', required=True)
+    parser.add_argument('--operator-chart', required=True)
+    parser.add_argument('--connector-gateway', required=True)
     parser.add_argument('--chromium')
     parser.add_argument('--output', required=True)
     args = parser.parse_args()
@@ -64,34 +67,40 @@ def main():
         return json.loads(command(*parts, '-o', 'json').stdout)
 
     suffix = secrets.token_hex(4)
-    account = 'native-e2e-' + suffix
     group_name = 'native-e2e-' + suffix
     ns = 'agentrally-' + group_name
-    role = (ROOT / 'deploy/rbac/orchestrator.yaml').read_text().replace('agentrally-backend-client', account)
-    subprocess.run(kube + ['-n', 'agentrally-system', 'apply', '-f', '-'], input=role, text=True, check=True,
-                   stdout=subprocess.DEVNULL)
     try:
-        token = command('-n', 'agentrally-system', 'create', 'token', account, '--duration=30m').stdout.strip()
-        for verb, resource_name, allowed in [('get', 'pods', 'no'), ('update', 'sandboxes.agents.x-k8s.io', 'no'),
-                                             ('create', 'agentinstances.arally.io', 'yes')]:
-            result = command('-n', 'agentrally-system', 'auth', 'can-i', verb, resource_name,
-                             '--as=system:serviceaccount:agentrally-system:' + account, check=False)
-            assert result.stdout.strip() == allowed, (verb, resource_name)
         with tempfile.TemporaryDirectory(prefix='agentrally-native-kind-') as directory, ExitStack() as stack:
             directory = Path(directory)
-            cfg = copy.deepcopy(raw_config)
-            cfg['users'] = [{'name': 'backend', 'user': {'token': token}}]
-            cfg['contexts'][0]['context']['user'] = 'backend'
-            connection = directory / 'backend.kubeconfig'; connection.write_text(json.dumps(cfg))
             clusters = directory / 'clusters.json'
-            clusters.write_text(json.dumps([{'id': 'kind', 'name': 'Isolated native kind',
-                                             'kubeconfig': str(connection), 'context': context}]))
+            clusters.write_text(json.dumps([{'id': 'kind', 'name': 'Isolated native kind'}]))
             backend = f'http://127.0.0.1:{free_port()}'
             console = f'http://127.0.0.1:{free_port()}'
+            connector_endpoint = f'https://{args.connector_gateway}:{free_port()}'
+            cert, key = directory / 'connector.crt', directory / 'connector.key'
+            subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                            '-keyout', str(key), '-out', str(cert), '-days', '1',
+                            '-subj', f'/CN={args.connector_gateway}',
+                            '-addext', f'subjectAltName=IP:{args.connector_gateway}'],
+                           check=True, capture_output=True, timeout=30)
             assert backend != console
             env = backend_environment(directory, backend, console)
             env['AGENTRALLY_CLUSTERS_FILE'] = str(clusters)
-            start(stack, args.orchestrator_binary, env, backend)
+            env['AGENTRALLY_PUBLIC_TLS_ADDR'] = ':' + connector_endpoint.rsplit(':', 1)[1]
+            env['AGENTRALLY_PUBLIC_TLS_CERT_FILE'] = str(cert)
+            env['AGENTRALLY_PUBLIC_TLS_KEY_FILE'] = str(key)
+            start(stack, args.orchestrator_binary, env, backend, output / 'backend.log')
+            trusted_tls = ssl.create_default_context(cafile=str(cert))
+            direct_tls = build_opener(ProxyHandler({}), HTTPSHandler(context=trusted_tls))
+            def tls_ready():
+                try:
+                    with direct_tls.open(connector_endpoint + '/healthz', timeout=2) as response:
+                        return response.status == 200
+                except OSError:
+                    return False
+            wait('Backend Connector TLS listener',
+                 tls_ready,
+                 timeout=20)
             start(stack, args.ui_binary, {**env, 'AGENTRALLY_UI_ADDR': console.removeprefix('http://'),
                                          'AGENTRALLY_ORCHESTRATOR_URL': backend}, console)
             with sync_playwright() as pw, ExitStack() as browser_stack:
@@ -113,6 +122,25 @@ def main():
                                                  headers={**headers, **(extra or {})})
                     assert response.status == status, (method, path, response.status, response.text()[:300])
                     return response.json() if status != 204 else None
+
+                issued = request('POST', '/v1/clusters/kind/connector-tokens',
+                                 {'name': 'kind-e2e'}, status=201)
+                assert issued['token'].startswith('arconn_')
+                command('-n', 'agentrally-system', 'apply', '-f', '-', data={
+                    'apiVersion': 'v1', 'kind': 'Secret',
+                    'metadata': {'name': 'agentrally-connector-credentials', 'namespace': 'agentrally-system'},
+                    'type': 'Opaque', 'stringData': {'token': issued['token'], 'ca.crt': cert.read_text()}})
+                subprocess.run(['helm', 'upgrade', 'agentrally-operator', args.operator_chart,
+                                '--kubeconfig', args.kubeconfig, '--kube-context', context,
+                                '-n', 'agentrally-system', '--reuse-values',
+                                '--set', 'connector.enabled=true', '--set-string', 'connector.id=kind',
+                                '--set-string', 'connector.endpoint=' + connector_endpoint + '/',
+                                '--set-string', 'connector.credentialsSecret=agentrally-connector-credentials',
+                                '--set-string', 'connector.caFile=/var/run/agentrally-connector/ca.crt',
+                                '--wait', '--timeout=240s'], check=True, timeout=300)
+                wait('Operator Connector online', lambda: any(
+                    item['id'] == 'kind' and item['connectionState'] == 'Online'
+                    for item in request('GET', '/v1/clusters')['items']))
 
                 gp = '/v1/clusters/kind/agent-groups/' + group_name
                 gui = '/clusters/kind/agent-groups/' + group_name
@@ -143,6 +171,16 @@ def main():
                     rejected = command('create', '--dry-run=server', '--validate=strict', '-f', '-', data=obj, check=False)
                     assert rejected.returncode and 'Unsupported value' in rejected.stderr, 'invalid mode accepted'
                     print('Actual CRDs rejected an invalid operating mode: passed', flush=True)
+
+                    secret_value = 'kind-only-credential-' + suffix
+                    created_secret = request('POST', gp + '/secrets',
+                                             {'name': 'managed-key', 'data': {'token': secret_value}}, status=201)
+                    assert created_secret['managed'] and secret_value not in json.dumps(created_secret)
+                    assert kget('-n', ns, 'get', 'secret', 'managed-key')['metadata']['annotations']['arally.io/connector-operation-id']
+                    page.goto(console + gui + '/secrets')
+                    page.locator('[data-action=delete-secret][data-name=managed-key]').click()
+                    page.locator('#submit').click(); page.locator('dialog').wait_for(state='hidden')
+                    wait('Connector-managed Secret cleanup', lambda: command('-n', ns, 'get', 'secret', 'managed-key', check=False).returncode != 0)
 
                     page.goto(console + gui + '/definitions')
                     page.locator('[data-action=create-definition]').click()
@@ -276,7 +314,8 @@ def main():
                                 'privatePVCWriteSuspendResume': True, 'privateCleanup': True,
                                 'restartPreservesRevision': True, 'definitionPinnedUntilUpgrade': True, 'externalPVCUpgradeKeepsDataAndUID': True,
                                 'externalPVCNeverAdoptedOrDeleted': True, 'unauthorizedAccountDenied': True,
-                                'browserErrors': errors, 'backendCannotReadPods': True}
+                                'browserErrors': errors, 'backendHasNoKubeconfig': True,
+                                'operatorConnectorOnline': True}
                     # Leave a live execution behind as an interrupted workflow would.
                     # The same finally block must remove dependencies before the Group;
                     # a Group-only cleanup would stick at GroupInUse and fail this run.
@@ -334,8 +373,7 @@ def main():
                 (output / 'native-evidence.json').write_text(json.dumps(evidence, indent=2))
                 print(json.dumps(evidence), flush=True)
     finally:
-        command('-n', 'agentrally-system', 'delete', 'serviceaccount', account, '--ignore-not-found')
-        command('delete', 'clusterrole,clusterrolebinding', account, '--ignore-not-found')
+        command('-n', 'agentrally-system', 'delete', 'secret', 'agentrally-connector-credentials', '--ignore-not-found', check=False)
 
 
 if __name__ == '__main__':

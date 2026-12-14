@@ -2,7 +2,7 @@ import { t } from "./i18n.js";
 import { escape } from "./widgets.js";
 import { environmentRows } from "./agent-form.js";
 
-// Only Secret names and key names enter this component. Secret data stays in Kubernetes.
+// Secret values never enter this component. Existing key names are entered explicitly.
 export class EnvironmentEditor {
   constructor(host, secrets, spec, createSecret) {
     this.host = host;
@@ -44,6 +44,7 @@ export class EnvironmentEditor {
     } else if (field === "secretName") {
       row.secretKey =
         this.secrets.find((item) => item.name === row.secretName)?.keys?.[0] ||
+        row.secretKey ||
         "";
       this.render();
     }
@@ -87,7 +88,7 @@ export class EnvironmentEditor {
                   this.secrets.map((item) => item.name),
                   row.secretName,
                   "Select Secret",
-                )}</select><select ${attrs("secretKey")} required>${options(this.secrets.find((item) => item.name === row.secretName)?.keys || [], row.secretKey, "Select key")}</select>${this.createSecret ? `<button type="button" data-env-action="create-secret" data-index="${index}">${escape(t("Create Secret"))}</button>` : ""}`
+                )}</select><input ${attrs("secretKey")} value="${escape(row.secretKey || "")}" placeholder="${escape(t("Secret key"))}" required autocomplete="off">${this.createSecret ? `<button type="button" data-env-action="create-secret" data-index="${index}">${escape(t("Create Secret"))}</button>` : ""}`
               : native
                 ? ""
                 : `<input ${attrs("value")} value="${escape(row.value ?? "")}" autocomplete="off">`;

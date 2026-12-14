@@ -21,9 +21,6 @@ import (
 	"strings"
 	"time"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
@@ -38,6 +35,7 @@ type Service struct {
 	Native     *nativeapp.Application
 	Config     Config
 	Client     *http.Client
+	Vault      *Vault
 }
 type Error struct {
 	Status        int
@@ -47,7 +45,7 @@ type Error struct {
 func (e *Error) Error() string                       { return e.Message }
 func failure(status int, code, message string) error { return &Error{status, code, message} }
 func hash(value string) string                       { v := sha256.Sum256([]byte(value)); return hex.EncodeToString(v[:]) }
-func New(repo metadata.Repository, registry clusters.Registry, cfg Config) (*Service, error) {
+func New(repo metadata.Repository, registry clusters.Registry, cfg Config, vault ...*Vault) (*Service, error) {
 	if cfg.Port == 0 {
 		cfg.Port = 3000
 	}
@@ -75,7 +73,11 @@ func New(repo metadata.Repository, registry clusters.Registry, cfg Config) (*Ser
 			return nil, errors.New("invalid tool gateway listener port")
 		}
 	}
-	return &Service{Repository: repo, Native: &nativeapp.Application{Repository: repo, Clusters: registry}, Config: cfg, Client: &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: nil, ResponseHeaderTimeout: 5 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	s := &Service{Repository: repo, Native: &nativeapp.Application{Repository: repo, Clusters: registry}, Config: cfg, Client: &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: nil, ResponseHeaderTimeout: 5 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	if len(vault) != 0 {
+		s.Vault = vault[0]
+	}
+	return s, nil
 }
 func groupRef(g *api.ToolGatewayGroup) nativeapp.GroupRef {
 	return nativeapp.GroupRef{ClusterID: g.ClusterID, Name: g.AgentGroupName, UID: g.AgentGroupUID, Namespace: g.Namespace, NamespaceUID: g.NamespaceUID}
@@ -146,7 +148,24 @@ func (s *Service) Replace(ctx context.Context, p nativeapp.Principal, ref native
 	if len(in.Targets) > 16 {
 		return nil, failure(400, "INVALID_GATEWAY", "At most 16 tool sources are supported")
 	}
+	oldCredentialIDs := map[string]bool{}
+	for _, target := range g.Targets {
+		if target.Credential != nil {
+			oldCredentialIDs[target.Credential.ID] = true
+		}
+	}
+	createdCredentialIDs := []string{}
+	saved := false
+	defer func() {
+		if saved || s.Vault == nil {
+			return
+		}
+		for _, id := range createdCredentialIDs {
+			_ = s.Vault.Repository.DeleteManagedCredential(context.WithoutCancel(ctx), g.ID, id)
+		}
+	}()
 	names := map[string]bool{}
+	targets := make([]api.ToolTarget, 0, len(in.Targets))
 	for i := range in.Targets {
 		t := &in.Targets[i]
 		u, e := url.Parse(t.URL)
@@ -170,51 +189,62 @@ func (s *Service) Replace(ctx context.Context, p nativeapp.Principal, ref native
 		if t.AllowedTools == nil {
 			t.AllowedTools = []string{}
 		}
+		var credential *api.ToolCredentialRef
 		if t.Credential != nil {
 			c := t.Credential
-			if c.Type != "bearer" && c.Type != "apiKey" || len(validation.IsDNS1123Subdomain(c.SecretName)) != 0 || len(validation.IsConfigMapKey(c.SecretKey)) != 0 {
-				return nil, failure(400, "INVALID_CREDENTIAL", "Select a valid Secret key and bearer or API key authentication")
+			if c.Type != "bearer" && c.Type != "apiKey" || c.ID != "" && c.Value != "" || c.ID == "" && c.Value == "" || len(c.Value) > 8192 || strings.ContainsAny(c.Value, "\r\n\x00") {
+				return nil, failure(400, "INVALID_CREDENTIAL", "Enter a valid bearer or API key credential")
 			}
-			c.SecretUID = ""
-			if _, err = s.secret(ctx, g, c); err != nil {
-				return nil, err
+			origin := u.Scheme + "://" + u.Host
+			id := c.ID
+			if c.Value != "" {
+				id, err = s.Vault.Seal(ctx, g.ID, origin, c.Type, c.Value)
+				if err == nil {
+					createdCredentialIDs = append(createdCredentialIDs, id)
+				}
+			} else {
+				_, err = s.Vault.Open(ctx, id, g.ID, origin, c.Type)
 			}
+			if err != nil {
+				return nil, failure(409, "CREDENTIAL_UNAVAILABLE", "Management credential is unavailable or no longer matches this source")
+			}
+			credential = &api.ToolCredentialRef{Type: c.Type, ID: id}
 		}
+		targets = append(targets, api.ToolTarget{Name: t.Name, URL: t.URL, AllowedTools: t.AllowedTools, Credential: credential})
 	}
-	g.Enabled, g.Targets = in.Enabled, in.Targets
+	g.Enabled, g.Targets = in.Enabled, targets
 	if g.Targets == nil {
 		g.Targets = []api.ToolTarget{}
 	}
 	if err = s.Repository.SaveToolGatewayGroup(ctx, g); err != nil {
 		return nil, err
 	}
+	saved = true
+	for _, target := range g.Targets {
+		if target.Credential != nil {
+			delete(oldCredentialIDs, target.Credential.ID)
+		}
+	}
+	if s.Vault != nil {
+		for id := range oldCredentialIDs {
+			_ = s.Vault.Repository.DeleteManagedCredential(context.WithoutCancel(ctx), g.ID, id)
+		}
+	}
 	return g, nil
 }
-func (s *Service) secret(ctx context.Context, g *api.ToolGatewayGroup, c *api.ToolCredentialRef) (string, error) {
-	client := s.Native.Clusters[g.ClusterID]
-	if client == nil {
-		return "", store.ErrUnavailable
+func (s *Service) credentialValue(ctx context.Context, g *api.ToolGatewayGroup, target api.ToolTarget) (string, error) {
+	if target.Credential == nil {
+		return "", nil
 	}
-	obj, err := client.Client.Resource(schema.GroupVersionResource{Version: "v1", Resource: "secrets"}).Namespace(g.Namespace).Get(ctx, c.SecretName, metav1.GetOptions{})
+	u, err := url.Parse(target.URL)
 	if err != nil {
-		return "", err
+		return "", failure(409, "INVALID_TARGET", "Tool source URL is invalid")
 	}
-	if c.SecretUID != "" && string(obj.GetUID()) != c.SecretUID {
-		return "", failure(409, "CREDENTIAL_REPLACED", "The credential Secret changed; edit and save the tool source to bind it again")
+	value, err := s.Vault.Open(ctx, target.Credential.ID, g.ID, u.Scheme+"://"+u.Host, target.Credential.Type)
+	if err != nil {
+		return "", failure(409, "CREDENTIAL_UNAVAILABLE", "Management credential is unavailable or no longer matches this source")
 	}
-	if obj.GetUID() == "" || obj.GetDeletionTimestamp() != nil {
-		return "", nativeapp.ErrIdentity
-	}
-	value, ok, err := unstructured.NestedString(obj.Object, "data", c.SecretKey)
-	if err != nil || !ok {
-		return "", failure(422, "INVALID_CREDENTIAL", "The selected Secret key is unavailable")
-	}
-	decoded, err := base64.StdEncoding.DecodeString(value)
-	if err != nil || len(decoded) == 0 || len(decoded) > 8192 || strings.ContainsAny(string(decoded), "\r\n\x00") {
-		return "", failure(422, "INVALID_CREDENTIAL", "The selected Secret key is not a supported HTTP credential")
-	}
-	c.SecretUID = string(obj.GetUID())
-	return string(decoded), nil
+	return value, nil
 }
 func (s *Service) Keys(ctx context.Context, p nativeapp.Principal, ref nativeapp.GroupRef) ([]metadata.ToolGatewayKey, error) {
 	g, role, err := s.Read(ctx, p, ref)

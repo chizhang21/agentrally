@@ -1,12 +1,12 @@
 backend:
   replicaCount: 1
-  # Each existing Secret supplies a `kubeconfig` key with embedded TLS credentials.
-  # Connection changes require a rollout. Credentials never enter this values file.
+  # Public cluster identities. Issue Connector tokens in the administrator UI.
   clusters: []
   # - id: production
   #   name: Production
-  #   kubeconfigSecret: production-cluster-connection
-  #   context: production
+  # Existing Secret containing the base64-encoded 32-byte management encryption key.
+  # Empty creates a retained Secret at installation; preserve it across database restores.
+  credentialKeySecret: ""
 
   # SDK execution is unavailable until an execution transport is implemented.
   e2b:

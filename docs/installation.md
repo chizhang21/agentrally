@@ -1,8 +1,8 @@
 # Installation
 
 Install the standalone AgentRally Operator and agent-sandbox Core in each managed cluster.
-The operator needs no backend address, enrollment or credentials. The backend
-and UI may run elsewhere.
+The Operator connects outbound to the Orchestrator over HTTPS. The backend and UI
+may run in a separate cluster; they need no execution-cluster kubeconfig or RBAC.
 
 The supported Operator source revision is recorded in
 [the compatibility pin](../tests/operator.lock.json). Install that revision when
@@ -13,7 +13,7 @@ and integration run.
 ## Build and deploy
 
 Build images for your registry and generate a private values file from the chart.
-Set the image repositories, console origin and cluster Secret references in that file:
+Set the image repositories, console origin and public cluster identities in that file:
 
 ```sh
 AGENTRALLY_IMAGE_PREFIX=YOUR_REGISTRY/YOUR_NAMESPACE make images
@@ -38,39 +38,49 @@ ClusterIP by default; expose the console/API with your own ingress or Gateway AP
 
 ## Cluster connections
 
-Create a dedicated Kubernetes identity in each managed cluster and grant the
-permissions in the [installation RBAC](../deploy/rbac/orchestrator.yaml).
-Adjust its ServiceAccount namespace/name to your installation. These permissions
-manage native AgentRally CRs, read namespace/reference inventory and create Opaque
-Secrets in an authorized group namespace. They do not mutate Pods, Sandboxes,
-existing Secrets, PVCs or namespace policies directly.
-
-Prepare an HTTPS kubeconfig with embedded CA and embedded token or client
-certificate/key, plus the selected context. Exec/auth-provider plugins, local
-credential paths, proxy URLs, impersonation and insecure TLS are rejected.
-Network reachability from the backend to each API server is required.
-
-On the backend's deployment cluster, store each kubeconfig in an existing Secret:
-
-```sh
-kubectl --context backend-cluster -n agentrally-system create secret generic east-connection \
-  --from-file=kubeconfig=/path/to/east-kubeconfig
-```
-
-Do not put raw kubeconfigs or tokens in Helm values, Git or browser forms.
-Connection metadata contains references only:
+Add only stable public identities to the platform values:
 
 ```yaml
 backend:
   clusters:
     - id: east
       name: East production
-      kubeconfigSecret: east-connection
-      context: east
     - id: west
       name: West production
-      kubeconfigSecret: west-connection
 ```
+
+Expose the **backend** `/internal/connectors/...` endpoint to the managed
+cluster over HTTPS. An OpenShift Route or Gateway HTTPRoute configured under
+`backend.web` is suitable; the UI proxy does not forward `/internal`. Use a
+hostname and certificate the Operator trusts. The endpoint must be reachable
+from the elected Operator Pod. Do not expose it over plain public HTTP.
+
+Use the existing administrator `POST /v1/clusters/{clusterId}/connector-tokens` endpoint still issues a runtime token directly.
+Copy it once into the Operator release namespace. For example:
+
+```sh
+kubectl --context MANAGED_CLUSTER -n OPERATOR_NAMESPACE create secret generic agentrally-connector-credentials \
+  --from-file=token=/private/path/runtime-token
+```
+
+For a private backend CA, add `ca.crt` to the same Secret and set
+`connector.caFile: /var/run/agentrally-connector/ca.crt`. Enable the Operator
+Connector with the same cluster ID:
+
+```yaml
+connector:
+  enabled: true
+  endpoint: https://api.example.com/
+  id: east
+  credentialsSecret: agentrally-connector-credentials
+```
+
+Apply these values in the Operator's own Helm release. The Operator chart owns
+its Connector RBAC and does not install resources in the management cluster.
+The connection becomes **Online** when its elected replica polls successfully.
+For manual rotation, issue a new runtime token, replace the runtime Secret's token, confirm
+connectivity, then revoke the old token in the console. Keep only one active
+Connector worker per cluster ID. The backend currently runs one replica.
 
 Build both platform images with your own registry and install the unified chart. Configure
 `backend.auth.publicURL` to the console origin and optionally `backend.auth.apiPublicURL` to the
@@ -92,8 +102,8 @@ Create a private connection file (do not commit it):
 
 ```json
 [
-  {"id":"east","name":"East","kubeconfig":"/absolute/path/east-kubeconfig","context":"east"},
-  {"id":"west","name":"West","kubeconfig":"/absolute/path/west-kubeconfig"}
+  {"id":"east","name":"East"},
+  {"id":"west","name":"West"}
 ]
 ```
 
@@ -107,7 +117,8 @@ AGENTRALLY_AUTH_COOKIE_SECURE=false go run ./orchestrator/cmd/orchestrator
 Use `AGENTRALLY_BOOTSTRAP_ADMIN_USERNAME`/`AGENTRALLY_BOOTSTRAP_ADMIN_PASSWORD` to initialize a
 new local administrator, or use the existing recovery CLI with the password on
 stdin. Empty cluster configuration is valid for account/API-document development.
-No default Kubernetes context is implicitly selected. Start the console separately:
+The Operator must reach this local backend using a trusted HTTPS endpoint before
+the cluster comes Online. Start the console separately:
 
 ```sh
 AGENTRALLY_UI_ADDR=127.0.0.1:8090 \
@@ -117,9 +128,9 @@ AGENTRALLY_ORCHESTRATOR_URL=http://127.0.0.1:8080 go run ./ui/cmd/ui
 The UI serves static modules and proxies `/v1` to the Orchestrator. It needs no
 Kubernetes credentials. `/internal` is never proxied.
 
-Connection-file or mounted credential changes require a backend rollout.
-Helm connection-metadata changes trigger a rollout through the pod checksum.
-Keep administrator-chosen cluster IDs stable while changing credentials.
+Cluster identity file changes require a backend rollout. Helm cluster metadata
+changes trigger one through the pod checksum. Token issue and revocation do not
+require a backend rollout. Keep cluster IDs stable while rotating credentials.
 
 ## OAuth2 login through OpenID Connect
 
@@ -183,11 +194,8 @@ Helm rejects attempts to enable it. Manual `AGENTRALLY_E2B_ENABLED=true`
 configuration also fails startup explicitly. The retained protocol/runtime tests
 are development checks, rather than an available deployment profile.
 
-When upgrading, remove the previous per-cluster execution transport configuration,
-SDK routes and client TLS mounts from private values. Existing binding/credential
-metadata remains available for inspection, revocation and retirement. SQL tables,
-metadata backups and native workload resources are preserved. No Connector
-replacement is installed by this release.
+The management Connector does not supply the E2B execution transport. SDK
+admission and execution remain unavailable in this release.
 
 ## Optional MCP tool gateway
 
@@ -222,12 +230,14 @@ platform accounts, but old resources are not automatically mapped or migrated.
 /path/to/orchestrator metadata-import /private/native-backup.json
 ```
 
-Metadata snapshots use formatVersion 5 and contain account hashes, sessions,
-exact-UID grants and optional adapter configuration. Import accepts versions
-2 through 5, requires an empty database and runs in one
+Metadata snapshots use formatVersion 6 and contain account hashes, sessions,
+exact-UID grants, Connector token hashes, encrypted management credentials and
+optional adapter configuration. Import accepts versions 2 through 6, requires an empty database and runs in one
 transaction. Protect these backups as secrets. Kubernetes resources and mounted
-connection credentials require their own backups; SQL snapshots do not restore
-workloads or provision PVCs.
+installation credentials require their own backups; SQL snapshots do not restore
+workloads or provision PVCs. Imported Connector tokens are revoked: issue a new
+token and update the Operator Secret before reconnecting. Preserve the management
+credential encryption key Secret with the snapshot to re-enable tool sources.
 
 Restored tool gateways remain disabled and their calling keys are revoked.
 Review the live Group/Namespace/Secret identities, save the gateway configuration,

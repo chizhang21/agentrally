@@ -56,8 +56,12 @@ export function renderToolGateway(
         code(target.url),
         escape(target.allowedTools.join(", ") || t("No tools allowed")),
         target.credential
-          ? code(
-              `${target.credential.secretName}/${target.credential.secretKey}`,
+          ? escape(
+              t(
+                target.credential.type === "bearer"
+                  ? "Bearer token configured"
+                  : "API key configured",
+              ),
             )
           : escape(t("None")),
         owner
@@ -121,7 +125,7 @@ export function renderToolGateway(
 export async function toolGatewayAction(
   action,
   name,
-  { api, base, view, secrets, members, modal, refresh, isCurrent },
+  { api, base, view, members, modal, refresh, isCurrent },
 ) {
   const path = `${base}/tool-gateway`;
   const group = view.group;
@@ -187,23 +191,18 @@ export async function toolGatewayAction(
             .map(([v, label]) => option(v, t(label), v === authType))
             .join(""),
         ) +
-        `<div id="gateway-secret-fields">` +
-        select(
-          "secret",
-          "Secret",
-          option("", t("Select Secret")) +
-            secrets
-              .filter((item) => !item.deleting)
-              .map((item) =>
-                option(
-                  item.name,
-                  item.name,
-                  item.name === target?.credential?.secretName,
-                ),
-              )
-              .join(""),
+        `<div id="gateway-credential-fields">` +
+        input(
+          "credential",
+          "Credential value",
+          "",
+          'type="password" autocomplete="new-password" maxlength="8192"',
         ) +
-        select("key", "Secret key", "") +
+        notice(
+          t(
+            "Leave the credential blank to keep the current value. Enter a new value to rotate it.",
+          ),
+        ) +
         `</div>` +
         notice(
           t(
@@ -216,12 +215,19 @@ export async function toolGatewayAction(
           url: form.url,
           allowedTools: target?.allowedTools || [],
         };
-        if (form.auth !== "none")
+        if (form.auth !== "none") {
           replacement.credential = {
             type: form.auth,
-            secretName: form.secret,
-            secretKey: form.key,
           };
+          if (form.credential) replacement.credential.value = form.credential;
+          else if (
+            target?.credential?.id &&
+            target.credential.type === form.auth &&
+            target.url === form.url
+          )
+            replacement.credential.id = target.credential.id;
+          else throw new Error(t("Enter a credential value"));
+        }
         await save(
           target
             ? group.targets.map((item) =>
@@ -232,26 +238,14 @@ export async function toolGatewayAction(
       },
     );
     const auth = document.getElementById("gateway-auth");
-    const secret = document.getElementById("gateway-secret");
-    const key = document.getElementById("gateway-key");
+    const credential = document.getElementById("gateway-credential");
     const updateAuth = () => {
-      document.getElementById("gateway-secret-fields").hidden =
+      document.getElementById("gateway-credential-fields").hidden =
         auth.value === "none";
-      secret.required = key.required = auth.value !== "none";
-    };
-    const updateKeys = () => {
-      key.innerHTML = (
-        secrets.find((item) => item.name === secret.value)?.keys || []
-      )
-        .map((value) =>
-          option(value, value, value === target?.credential?.secretKey),
-        )
-        .join("");
+      credential.required = auth.value !== "none" && !target?.credential?.id;
     };
     auth.addEventListener("change", updateAuth);
-    secret.addEventListener("change", updateKeys);
     updateAuth();
-    updateKeys();
     return;
   }
   if (action === "gateway-tools") {

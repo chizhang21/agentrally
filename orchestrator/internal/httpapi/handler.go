@@ -3,6 +3,7 @@ package httpapi
 import (
 	"agentrally/orchestrator/internal/auth"
 	"agentrally/orchestrator/internal/clusters"
+	"agentrally/orchestrator/internal/connector"
 	"agentrally/orchestrator/internal/e2b"
 	"agentrally/orchestrator/internal/metadata"
 	"agentrally/orchestrator/internal/nativeapp"
@@ -22,6 +23,7 @@ import (
 type Server struct {
 	Store                *store.Store
 	Clusters             clusters.Registry
+	Connector            *connector.Broker
 	Auth                 *auth.Service
 	CookieSecure         bool
 	PublicURL            string
@@ -34,6 +36,7 @@ type Server struct {
 func (s *Server) Handler() http.Handler {
 	mux := newRouter()
 	mux.Use(s.accessMiddleware())
+	s.connectorRoutes(mux)
 	registerDocumentation(mux)
 	s.e2bRoutes(mux)
 	s.toolGatewayRoutes(mux)
@@ -91,6 +94,7 @@ func (s *Server) Handler() http.Handler {
 
 	get(mux, base+"/secrets", s.references)
 	mux.POST(base+"/secrets", httpHandler(s.createSecret))
+	mux.DELETE(base+"/secrets/:name", httpHandler(s.deleteSecret))
 	get(mux, base+"/pvcs", s.references)
 	native := canonicalRequests(mux)
 	if s.E2B == nil || s.E2B.PublicURL == nil || s.E2B.PublicURL.Host == "" {
@@ -132,6 +136,12 @@ func problem(w http.ResponseWriter, err error) {
 		fail(w, 422, "INVALID_RESOURCE", "Resource rejected by Kubernetes; check its native spec")
 	case apierrors.IsUnauthorized(err):
 		fail(w, 503, "CLUSTER_CREDENTIAL_REJECTED", "Cluster credential was rejected")
+	case errors.Is(err, connector.ErrOffline), errors.Is(err, connector.ErrBusy):
+		fail(w, 503, "CONNECTOR_OFFLINE", "Operator Connector is unavailable")
+	case errors.Is(err, connector.ErrOutcomeUnknown):
+		fail(w, 503, "OUTCOME_UNKNOWN", "Operation outcome is unknown; refresh the resource before retrying")
+	case errors.Is(err, connector.ErrUnsupported):
+		fail(w, 501, "UNSUPPORTED", "Operator Connector does not support this operation")
 	case errors.Is(err, store.ErrUnavailable), apierrors.IsTimeout(err), apierrors.IsServerTimeout(err), errors.Is(err, context.DeadlineExceeded), errors.As(err, &networkError):
 		fail(w, 503, "CLUSTER_UNAVAILABLE", "Cluster is unavailable")
 	default:

@@ -14,24 +14,27 @@ new release; production support and backports are not currently promised.
 
 ## Trust boundaries
 
-- Administrators configure stable cluster IDs and mounted HTTPS kubeconfigs.
-  Use verified TLS and embedded static credentials; executable auth plugins and
-  local credential paths are not accepted. Protect credential Secrets and roll
-  the backend after rotation. Nothing is enrolled or remotely registered.
-- The backend identity manages native AgentRally CRs and reads namespace/reference
-  inventory. Authorized Group members can create same-namespace Opaque Secrets
-  through a write-only API; existing Secrets cannot be overwritten, updated or
-  deleted through that API. The backend does not modify Pods, Sandboxes or PVCs.
-  Native operator and Core identities have their own separately installed RBAC.
+- Administrators configure stable cluster IDs and issue scoped Connector tokens.
+  The Operator connects outbound over verified HTTPS. Protect and rotate its
+  token Secret; the Orchestrator stores only token hashes. The backend has no
+  execution-cluster kubeconfig or Kubernetes RBAC.
+- The Operator validates Group and Namespace identity and executes restricted
+  native AgentRally CR requests. Authorized Group members can create
+  same-namespace Opaque or registry Secrets through a write-only API. Secret
+  reads return metadata only; deletion requires the resource identity and
+  version created through the Connector. The Orchestrator does not modify Pods,
+  Sandboxes or PVCs. Native Operator and Core identities have their own RBAC.
 - Platform group membership binds the cluster and actual AgentGroup UID. Same-name
   recreation requires new grants. Group namespace ownership is checked before
   workload/reference access. Kubernetes RBAC/admission still constrains requests.
-- The public API lists Secret names/keys only; it strips values and annotations.
+- The public API lists Secret names and identity metadata only; it strips values,
+  keys and annotations. Key names are echoed only after a successful UI creation.
   Native PodTemplate content is visible to group members, so put credentials in
   Secret references rather than literal environment values or annotations.
-- The optional tool gateway resolves explicitly selected, UID-pinned Secret keys
-  only in the Group-owned namespace. Its separate private control listener sends
-  upstream credentials to agentgateway configuration held in an in-memory volume.
+- The optional tool gateway resolves upstream credentials from a management-side
+  encrypted store, bound to the exact Group, origin and authentication type.
+  Its separate private control listener sends upstream credentials to
+  agentgateway configuration held in an in-memory volume.
   Control endpoints require an installation credential and are restricted by
   NetworkPolicy; only `/mcp` is published. Cluster networking must be trusted for
   the private HTTP channel, or protected by a TLS service mesh. Inbound calling
@@ -43,8 +46,9 @@ new release; production support and backports are not currently promised.
   NetworkPolicy depends on an enforcing CNI; capability discovery does not verify
   packet enforcement, execution or isolation.
 - Protect bootstrap passwords, platform SQL, session data, native backups,
-  Kubernetes Secret/PVC data and mounted connection files. Native metadata
-  snapshots do not contain workload state or plaintext cluster credentials.
+  Connector tokens, the separate credential encryption key and Kubernetes
+  Secret/PVC data. Native metadata snapshots do not contain workload state or
+  plaintext Connector tokens; encrypted gateway credentials require the key.
 
 Credential POST bodies have a 16 KiB outer limit and a five-second read deadline;
 individual handlers also validate their own smaller inputs. Bodies are read

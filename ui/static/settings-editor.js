@@ -269,7 +269,7 @@ export class DefinitionSettingsEditor {
           "Enable model provider",
           !!values.modelEnabled,
         ) +
-          `<fieldset id="settings-model-fields"><legend>${escape(t("Model connection"))}</legend>${field("baseURL", "Provider base URL", values.baseURL, 'type="url" required placeholder="https://provider.example/v1"')}${field("model", "Model", values.model, "required")}${select("secretName", "Model API key Secret", secrets, values.secretName, "required")}${select("secretKey", "Secret key", [], values.secretKey, "required")}</fieldset>`,
+          `<fieldset id="settings-model-fields"><legend>${escape(t("Model connection"))}</legend>${field("baseURL", "Provider base URL", values.baseURL, 'type="url" required placeholder="https://provider.example/v1"')}${field("model", "Model", values.model, "required")}${select("secretName", "Model API key Secret", secrets, values.secretName, "required")}${field("secretKey", "Secret key", values.secretKey, 'required autocomplete="off"')}</fieldset>`,
         !!values.modelEnabled,
       ) +
       (editing
@@ -295,9 +295,7 @@ export class DefinitionSettingsEditor {
       external ? undefined : spec,
       inventory.createSecret,
     );
-    this.updateKeys(values.secretKey);
     host.addEventListener("change", (event) => {
-      if (event.target.name === "secretName") this.updateKeys("");
       this.updateSections();
     });
     host.addEventListener("input", () => this.updateStoragePreview());
@@ -305,15 +303,6 @@ export class DefinitionSettingsEditor {
   }
   node(name) {
     return this.host.querySelector(`#settings-${name}`);
-  }
-  updateKeys(selected) {
-    const name = this.node("secretName").value;
-    const keys =
-      this.inventory.secrets.find((item) => item.name === name)?.keys || [];
-    this.node("secretKey").innerHTML = options(
-      choices(keys, selected, "Select key"),
-      selected || (keys.length === 1 ? keys[0] : ""),
-    );
   }
   updateSections() {
     const enabled = {

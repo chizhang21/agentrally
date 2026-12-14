@@ -41,5 +41,6 @@ type Cluster struct {
 // persisted in platform metadata or included in public read/write responses.
 type SecretCreate struct {
 	Name string            `json:"name"`
+	Type string            `json:"type,omitempty"`
 	Data map[string]string `json:"data"`
 }

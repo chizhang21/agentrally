@@ -107,13 +107,13 @@ func (s *Service) Check(ctx context.Context, check Check, bearer string) (Author
 }
 
 func (s *Service) validateSources(ctx context.Context, g *api.ToolGatewayGroup) error {
-	// Fence already-loaded credentials when a Secret is deleted and recreated.
+	// Fence stored credentials if their Group or exact upstream origin changes.
 	for _, target := range g.Targets {
 		if !s.allowedTarget(target) {
 			return failure(403, "GATEWAY_SCOPE_DENIED", "Tool source origin is unavailable")
 		}
 		if target.Credential != nil {
-			if _, err := s.secret(ctx, g, target.Credential); err != nil {
+			if _, err := s.credentialValue(ctx, g, target); err != nil {
 				return err
 			}
 		}

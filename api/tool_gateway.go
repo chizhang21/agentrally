@@ -22,18 +22,30 @@ type ToolTarget struct {
 	Credential   *ToolCredentialRef `json:"credential,omitempty"`
 }
 
-// Secret values are never part of the public contract or SQL records.
+// Credential values are stored only as authenticated ciphertext in the
+// Orchestrator management database; this public reference contains no value.
 type ToolCredentialRef struct {
-	Type       string `json:"type"` // bearer | apiKey (X-API-Key)
-	SecretName string `json:"secretName"`
-	SecretKey  string `json:"secretKey"`
-	SecretUID  string `json:"secretUID,omitempty"`
+	Type string `json:"type"` // bearer | apiKey (X-API-Key)
+	ID   string `json:"id"`
+}
+
+type ToolCredentialInput struct {
+	Type  string `json:"type"`
+	ID    string `json:"id,omitempty"`
+	Value string `json:"value,omitempty"` // write-only; never copied to ToolTarget
+}
+
+type ToolTargetInput struct {
+	Name         string               `json:"name"`
+	URL          string               `json:"url"`
+	AllowedTools []string             `json:"allowedTools"`
+	Credential   *ToolCredentialInput `json:"credential,omitempty"`
 }
 
 type ToolGatewayReplace struct {
-	Version int64        `json:"version"`
-	Enabled bool         `json:"enabled"`
-	Targets []ToolTarget `json:"targets"`
+	Version int64             `json:"version"`
+	Enabled bool              `json:"enabled"`
+	Targets []ToolTargetInput `json:"targets"`
 }
 
 type ToolGatewayKey struct {

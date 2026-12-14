@@ -10,14 +10,16 @@ helm upgrade --install agentrally ./charts/agentrally -n agentrally-system --cre
 ```
 
 Generate a private values file with `helm show values ./charts/agentrally > values.local.yaml`. Set
-`backend.auth.publicURL` to the exact browser origin. Cluster connections reference
-existing kubeconfig Secrets. SQLite uses a retained PVC; PostgreSQL uses an
+`backend.auth.publicURL` to the exact browser origin. Cluster entries contain
+public IDs and names only; the Operator connects to the backend using a token
+issued in the administrator console. SQLite uses a retained PVC; PostgreSQL uses an
 externally provisioned database and DSN Secret.
 
 | Value | Purpose |
 | --- | --- |
 | `backend.image`, `ui.image` | Separate image repositories; empty tags use chart appVersion |
-| `backend.clusters` | Cluster IDs and existing kubeconfig Secret references |
+| `backend.clusters` | Public cluster IDs and display names |
+| `backend.credentialKeySecret` | Optional existing Secret containing the management credential encryption key; otherwise a retained Secret is generated |
 | `backend.auth` | Bootstrap account, trusted origins and secure-cookie settings |
 | `backend.auth.oidc` | Optional standard OIDC login: issuer, client ID, Secret reference, scopes, display name and private CA |
 | `backend.storage` | SQLite persistence or PostgreSQL DSN Secret |

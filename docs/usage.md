@@ -82,8 +82,10 @@ An external PVC must exist in the Group namespace and must not be owned by an
 execution. PVC creation and storage administration stay in Kubernetes/GitOps;
 the backend only lists PVC metadata. Secret creation is available as a write-only
 Group operation, also available inline from a template's environment-variable
-editor without losing the draft. Select Secret name/key for credentials; the console never reveals
-stored Secret values. Built-in environment settings use `container.env` and
+editor without losing the draft. Owners can delete a Connector-created Secret
+after updating workload references; external Secrets cannot be deleted here.
+Select Secret name/key for credentials; the console never reveals stored Secret
+values. Built-in environment settings use `container.env` and
 `container.envFrom`. `modelProvider` injects the endpoint, model name and API-key reference.
 Injected names follow the installed Operator contract; see
 [compatibility names](architecture.md#compatibility-names).
@@ -142,8 +144,9 @@ this is a current snapshot, not a complete Kubernetes Event history.
 
 ## Accounts and access
 
-Administrators configure cluster connections and identity providers during
-installation. In **Settings → Identity and sign-in**, inspect password, registration
+Administrators configure cluster IDs during installation and issue outbound
+Connector tokens on each cluster's Overview page. Identity providers are configured
+at installation. In **Settings → Identity and sign-in**, inspect password, registration
 and OIDC status. The SSO button appears only when an OIDC provider is configured
 and initializes successfully. Local bootstrap administrators remain available.
 External issuer/subject identities become ordinary accounts; matching email names
@@ -162,8 +165,9 @@ Open **Tool gateway**, select a Group and configure remote
 Streamable HTTP MCP sources. Owners manage sources and keys; Members can read
 configuration. Only installation-approved HTTP(S) origins are accepted.
 
-1. Add a source URL and optional same-Group Secret key for Bearer or X-API-Key
-   service credentials. The public API never returns stored credential values.
+1. Add a source URL and optionally enter a Bearer or X-API-Key service credential.
+   The Orchestrator encrypts it in management-side storage and shows it only at
+   entry. Leave the value blank to retain the current credential when editing.
 2. Test discovery, review tool names/descriptions and select an explicit allowlist.
    An empty list exposes no tools. Tool names use the source prefix.
 3. Enable the gateway and issue a calling key for an active Group principal.
@@ -174,7 +178,7 @@ configuration. Only installation-approved HTTP(S) origins are accepted.
    authorize MCP requests.
 
 Each request checks current membership, account/key state, native Group/Namespace
-UIDs and credential Secret UID. Recreated objects require explicit rebinding; old
+UIDs and the management credential's exact Group and origin binding. Recreated objects require explicit rebinding; old
 keys do not inherit access. Configuration refreshes every five seconds and older
 versions fail closed. Revocation denies subsequent requests; running calls may
 complete. Calls are not retried. Current activity counters reset on gateway

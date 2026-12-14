@@ -40,6 +40,15 @@ func (s *Server) listClusters(w http.ResponseWriter, r *http.Request) {
 	items := make([]api.Cluster, len(clients))
 	var wait sync.WaitGroup
 	for i, c := range clients {
+		if s.Connector != nil {
+			items[i] = c.Summary
+			if s.Connector.Online(c.Summary.ID) {
+				items[i].ConnectionState = "Online"
+			} else {
+				items[i].ConnectionState, items[i].Reason = "Unavailable", "Operator Connector is offline"
+			}
+			continue
+		}
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
@@ -464,6 +473,12 @@ func (s *Server) references(w http.ResponseWriter, r *http.Request) {
 		item := map[string]any{"name": obj.GetName(), "uid": obj.GetUID(), "resourceVersion": obj.GetResourceVersion(), "deleting": obj.GetDeletionTimestamp() != nil}
 		if resource == "secrets" {
 			item = secretReference(&obj)
+			managed, err := s.createdSecret(r.Context(), c.Summary.ID, ns, &obj)
+			if err != nil {
+				problem(w, err)
+				return
+			}
+			item["managed"] = managed
 		} else {
 			item["spec"] = obj.Object["spec"]
 			item["status"] = obj.Object["status"]
@@ -474,13 +489,18 @@ func (s *Server) references(w http.ResponseWriter, r *http.Request) {
 }
 
 func secretReference(obj *unstructured.Unstructured) map[string]any {
-	keys := []string{}
-	data, _, _ := unstructured.NestedMap(obj.Object, "data")
-	for key := range data {
-		keys = append(keys, key)
+	return map[string]any{"name": obj.GetName(), "uid": obj.GetUID(), "resourceVersion": obj.GetResourceVersion(), "deleting": obj.GetDeletionTimestamp() != nil}
+}
+
+func (s *Server) createdSecret(ctx context.Context, clusterID, namespace string, obj *unstructured.Unstructured) (bool, error) {
+	if s.Connector == nil || obj.GetNamespace() != namespace || obj.GetName() == "" || obj.GetUID() == "" || obj.GetResourceVersion() == "" {
+		return false, nil
 	}
-	sort.Strings(keys)
-	return map[string]any{"name": obj.GetName(), "uid": obj.GetUID(), "resourceVersion": obj.GetResourceVersion(), "deleting": obj.GetDeletionTimestamp() != nil, "type": obj.Object["type"], "keys": keys}
+	id := obj.GetAnnotations()["arally.io/connector-operation-id"]
+	if !api.ValidID(id) {
+		return false, nil
+	}
+	return s.Connector.Store.CreatedSecretOperation(ctx, clusterID, namespace, obj.GetName(), id)
 }
 
 func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
@@ -501,6 +521,17 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "INVALID_REQUEST", "Secret requires a Kubernetes name and at least one key")
 		return
 	}
+	if input.Type == "" {
+		input.Type = "Opaque"
+	}
+	if input.Type != "Opaque" && input.Type != "kubernetes.io/dockerconfigjson" {
+		fail(w, 422, "INVALID_RESOURCE", "Secret type is unsupported")
+		return
+	}
+	if input.Type == "kubernetes.io/dockerconfigjson" && (len(input.Data) != 1 || !json.Valid([]byte(input.Data[".dockerconfigjson"]))) {
+		fail(w, 422, "INVALID_RESOURCE", "Registry Secret requires one valid .dockerconfigjson entry")
+		return
+	}
 	data := map[string]any{}
 	size := 0
 	for key, value := range input.Data {
@@ -511,7 +542,7 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 		}
 		data[key] = base64.StdEncoding.EncodeToString([]byte(value))
 	}
-	obj := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "data": data}}
+	obj := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret", "type": input.Type, "data": data}}
 	obj.SetName(input.Name)
 	obj.SetNamespace(ns)
 	created, err := c.Client.Resource(schema.GroupVersionResource{Version: "v1", Resource: "secrets"}).Namespace(ns).Create(r.Context(), obj, metav1.CreateOptions{FieldValidation: "Strict"})
@@ -519,5 +550,63 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 		problem(w, err)
 		return
 	}
-	reply(w, 201, secretReference(created))
+	out := secretReference(created)
+	managed, err := s.createdSecret(r.Context(), c.Summary.ID, ns, created)
+	if err != nil {
+		problem(w, err)
+		return
+	}
+	out["managed"] = managed
+	keys := make([]string, 0, len(input.Data))
+	for key := range input.Data {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	out["keys"] = keys // The UI already supplied these names; no Secret value is read back.
+	out["type"] = input.Type
+	reply(w, 201, out)
+}
+
+func (s *Server) deleteSecret(w http.ResponseWriter, r *http.Request) {
+	c, group, role := s.authorizedGroup(w, r)
+	if c == nil {
+		return
+	}
+	if role != api.RoleOwner {
+		problem(w, store.ErrForbidden)
+		return
+	}
+	if group.GetDeletionTimestamp() != nil {
+		fail(w, 409, "GROUP_DELETING", "AgentGroup is deleting")
+		return
+	}
+	name := r.PathValue("name")
+	if len(validation.IsDNS1123Subdomain(name)) != 0 {
+		fail(w, 400, "INVALID_REQUEST", "Invalid Secret name")
+		return
+	}
+	ns := groupNamespace(w, r, c, group)
+	if ns == "" {
+		return
+	}
+	resources := c.Client.Resource(schema.GroupVersionResource{Version: "v1", Resource: "secrets"}).Namespace(ns)
+	obj, err := resources.Get(r.Context(), name, metav1.GetOptions{})
+	if err != nil {
+		problem(w, err)
+		return
+	}
+	managed, err := s.createdSecret(r.Context(), c.Summary.ID, ns, obj)
+	if err != nil {
+		problem(w, err)
+		return
+	}
+	if !managed {
+		problem(w, store.ErrForbidden)
+		return
+	}
+	if obj.GetDeletionTimestamp() != nil {
+		fail(w, 409, "CONFLICT", "Secret is already deleting")
+		return
+	}
+	deleteResource(w, r, resources, obj)
 }

@@ -68,6 +68,26 @@ func Namespace(ctx context.Context, client dynamic.Interface, group *unstructure
 	if obj.GetDeletionTimestamp() != nil {
 		return nil, ErrNotReady
 	}
+	// Connector returns a verified Group/Namespace identity projection. The
+	// ownerReference is intentionally omitted from that restricted response.
+	if verified, ok, _ := unstructured.NestedMap(obj.Object, "group"); ok {
+		groupName, _ := verified["groupName"].(string)
+		groupUID, _ := verified["groupUID"].(string)
+		namespaceUID, _ := verified["namespaceUID"].(string)
+		if groupName != group.GetName() || groupUID != string(group.GetUID()) || namespaceUID != string(obj.GetUID()) || obj.GetName() != ns {
+			return nil, ErrIdentity
+		}
+		if persistent, _, _ := unstructured.NestedBool(group.Object, "spec", "persistentWorkspaces"); persistent {
+			pinnedUID, _, _ := unstructured.NestedString(group.Object, "status", "namespaceUID")
+			if pinnedUID == "" {
+				return nil, ErrNotReady
+			}
+			if pinnedUID != namespaceUID {
+				return nil, ErrIdentity
+			}
+		}
+		return obj, nil
+	}
 	persistent, _, _ := unstructured.NestedBool(group.Object, "spec", "persistentWorkspaces")
 	if persistent {
 		uid, _, _ := unstructured.NestedString(group.Object, "status", "namespaceUID")

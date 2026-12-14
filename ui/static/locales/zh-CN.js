@@ -525,7 +525,38 @@ export default {
   "Search AgentInstances": "搜索Agent 申请",
   "Search AgentInstance names or images": "搜索Agent 申请名称或镜像",
   "Create Secret": "创建 Secret",
+  "Create registry Secret": "创建镜像仓库 Secret",
+  "Delete Secret": "删除 Secret",
+  "Update workload references before deleting {name}. Running Agents may retain credentials already loaded into memory.":
+    "删除 {name} 前请先更新工作负载引用。运行中的 Agent 可能仍持有已加载到内存的凭证。",
+  "Registry server": "镜像仓库地址",
+  "Registry username": "镜像仓库用户名",
+  "Registry password": "镜像仓库密码",
+  "Registry credentials are write-only. Update image pull references before retiring an old Secret.":
+    "仓库凭证只可写入。停用旧 Secret 前，请先更新镜像拉取引用。",
   "Secret value": "密钥值",
+  "Credential value": "凭证值",
+  "Bearer token configured": "已配置 Bearer Token",
+  "API key configured": "已配置 API Key",
+  "Enter a credential value": "请输入凭证值",
+  "Leave the credential blank to keep the current value. Enter a new value to rotate it.":
+    "留空以保留现有凭证；输入新值可轮换凭证。",
+  "Connector credentials": "Connector 凭证",
+  "Token prefix": "令牌前缀",
+  "Issue connector token": "签发 Connector 令牌",
+  "Revoke connector token": "撤销 Connector 令牌",
+  "Copy this token now. It will not be shown again.":
+    "请立即复制此令牌，之后无法再次查看。",
+  "Issue a token here, then place it in the Operator installation Secret. Token values are shown once.":
+    "在此签发令牌，并放入 Operator 安装用 Secret。令牌值仅显示一次。",
+  "The Operator using this token will disconnect immediately. Revoke it after installing a replacement.":
+    "使用此令牌的 Operator 将立即断连。请先安装替换令牌再撤销旧令牌。",
+  "Connection status reflects the Operator Connector.":
+    "连接状态反映 Operator Connector 是否在线。",
+  "Managed by AgentRally": "由 AgentRally 管理",
+  "External Secret": "外部 Secret",
+  "Create a Secret here or through Kubernetes. Existing Secret values and key names are never read back; enter the key name when configuring a reference.":
+    "可在此或通过 Kubernetes 创建 Secret。已有 Secret 的值和键名不会读取；配置引用时请输入键名。",
   "After saving, the Secret value cannot be viewed in the console.":
     "保存后，无法在控制台查看密钥值。",
   "Create a Secret here or through Kubernetes. Only names and keys are displayed; select a reference when configuring environment variables.":

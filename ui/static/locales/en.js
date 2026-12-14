@@ -539,7 +539,38 @@ export default {
   "Search AgentInstances": "Search Agents",
   "Search AgentInstance names or images": "Search Agent names or images",
   "Create Secret": "Create Secret",
+  "Create registry Secret": "Create registry Secret",
+  "Delete Secret": "Delete Secret",
+  "Update workload references before deleting {name}. Running Agents may retain credentials already loaded into memory.":
+    "Update workload references before deleting {name}. Running Agents may retain credentials already loaded into memory.",
+  "Registry server": "Registry server",
+  "Registry username": "Registry username",
+  "Registry password": "Registry password",
+  "Registry credentials are write-only. Update image pull references before retiring an old Secret.":
+    "Registry credentials are write-only. Update image pull references before retiring an old Secret.",
   "Secret value": "Secret value",
+  "Credential value": "Credential value",
+  "Bearer token configured": "Bearer token configured",
+  "API key configured": "API key configured",
+  "Enter a credential value": "Enter a credential value",
+  "Leave the credential blank to keep the current value. Enter a new value to rotate it.":
+    "Leave the credential blank to keep the current value. Enter a new value to rotate it.",
+  "Connector credentials": "Connector credentials",
+  "Token prefix": "Token prefix",
+  "Issue connector token": "Issue connector token",
+  "Revoke connector token": "Revoke connector token",
+  "Copy this token now. It will not be shown again.":
+    "Copy this token now. It will not be shown again.",
+  "Issue a token here, then place it in the Operator installation Secret. Token values are shown once.":
+    "Issue a token here, then place it in the Operator installation Secret. Token values are shown once.",
+  "The Operator using this token will disconnect immediately. Revoke it after installing a replacement.":
+    "The Operator using this token will disconnect immediately. Revoke it after installing a replacement.",
+  "Connection status reflects the Operator Connector.":
+    "Connection status reflects the Operator Connector.",
+  "Managed by AgentRally": "Managed by AgentRally",
+  "External Secret": "External Secret",
+  "Create a Secret here or through Kubernetes. Existing Secret values and key names are never read back; enter the key name when configuring a reference.":
+    "Create a Secret here or through Kubernetes. Existing Secret values and key names are never read back; enter the key name when configuring a reference.",
   "After saving, the Secret value cannot be viewed in the console.":
     "After saving, the Secret value cannot be viewed in the console.",
   "Create a Secret here or through Kubernetes. Only names and keys are displayed; select a reference when configuring environment variables.":

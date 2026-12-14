@@ -30,7 +30,11 @@ trap cleanup EXIT
 runtime_image=${AGENTRALLY_E2E_RUNTIME_IMAGE:-agentrally-envd:dev}
 operator_image=${AGENTRALLY_OPERATOR_IMAGE:-agentrally-operator:dev}
 if [[ -z "${AGENTRALLY_OPERATOR_IMAGE:-}" ]]; then docker build -f "$AGENTRALLY_OPERATOR_DIR/Containerfile" -t "$operator_image" "$AGENTRALLY_OPERATOR_DIR"; fi
-for image in "$runtime_image"; do docker image inspect "$image" >/dev/null; done
+if [[ -z "${AGENTRALLY_E2E_RUNTIME_IMAGE:-}" ]]; then
+  docker build -f orchestrator/Containerfile.envd -t "$runtime_image" .
+else
+  docker image inspect "$runtime_image" >/dev/null
+fi
 # CRDs are installed after control-plane startup. Recount quotas promptly once
 # discovery learns them; keep real quota admission and readiness checks enabled.
 cat > "$work/kind.yaml" <<'YAML'
@@ -52,6 +56,8 @@ nodes:
 YAML
 created=true
 "$kind" create cluster --name "$cluster" --image 'kindest/node:v1.34.0@sha256:7416a61b42b1662ca6ca89f02028ac133a309a2a30ba309614e8ec94d976dc5a' --kubeconfig "$KUBECONFIG" --config "$work/kind.yaml"
+connector_gateway=$(docker network inspect kind --format '{{range .IPAM.Config}}{{.Gateway}}{{println}}{{end}}' | rg -m1 '^[0-9]+\.')
+[[ "$connector_gateway" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { printf 'Kind bridge gateway is unavailable\n' >&2; exit 1; }
 helm install cilium oci://quay.io/cilium/charts/cilium --version 1.20.3 -n kube-system \
  --set ipam.mode=kubernetes --set operator.replicas=1 --set kubeProxyReplacement=false --set socketLB.enabled=false --wait --timeout 6m
 kubectl wait --for=condition=Ready node --all --timeout=180s
@@ -87,7 +93,7 @@ kubectl apply --server-side -f "$work/upstream.yaml" > "$logs/core-install.log"
 kubectl -n agent-sandbox-system rollout status deployment/agent-sandbox-controller --timeout=240s
 helm install agentrally-operator "$AGENTRALLY_OPERATOR_DIR/chart" -n agentrally-system --create-namespace \
  --set-string image.repository="${operator_image%:*}" --set-string image.tag="${operator_image##*:}" --wait --timeout=240s
-# Exercise native management through the real Orchestrator/UI and restricted RBAC.
+# Exercise native management through the real Orchestrator/UI and outbound Connector.
 go build -o "$work/orchestrator" ./orchestrator/cmd/orchestrator
 go build -o "$work/ui" ./ui/cmd/ui
 browser_args=()
@@ -95,4 +101,5 @@ if [[ -n "${CHROMIUM:-}" ]]; then browser_args+=(--chromium "$CHROMIUM"); fi
 uv run --project ui --locked python tests/e2e/native_lifecycle.py \
  --kubeconfig "$KUBECONFIG" --runtime-image "$runtime_pinned" \
  --orchestrator-binary "$work/orchestrator" --ui-binary "$work/ui" \
+ --operator-chart "$AGENTRALLY_OPERATOR_DIR/chart" --connector-gateway "$connector_gateway" \
  --output "$logs" "${browser_args[@]}" 2>&1 | tee "$logs/native-acceptance.log"
