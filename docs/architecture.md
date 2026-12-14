@@ -31,9 +31,8 @@ Feature placement follows these rules:
   platform identity, grants and required protocol metadata, not a second native
   workload inventory. Accepted writes and observed readiness remain distinct.
 - Closing the console or stopping the backend must not stop reconciliation of
-  accepted native intent. For example, suspend writes intent, restart requests
-  replacement and an execution timeout writes lifecycle policy; the Operator
-  and Core perform the work. The platform has no general execution retry queue
+  accepted native intent. The platform writes suspend or restart intent.
+  The Operator and Core perform the work. The platform has no general execution retry queue
   or Pod/PVC maintenance loop.
 - Idle suspension belongs to Operator lifecycle policy. An agent or trusted
   protocol adapter may report activity using the supported contract; the
@@ -83,9 +82,9 @@ clusters. There is no additional execution-access chart in this repository.
   private workspace default. The Operator publishes immutable revisions.
 - AgentInstance: namespaced logical agent referencing a same-Group Definition.
   Owns definitionRef, optional published revision, operatingMode, workspace override,
-  interaction, restartToken, lifecycle and provisioning. Its accepted definition
+  interaction, restartToken and provisioning. Its accepted definition
   revision survives restart; an upgrade explicitly selects a revision and restart token.
-  Persistent workspaces pin the initial revision. Updates use
+  Restarts preserve the Sandbox and PVC identities. Updates use
   resourceVersion; deletes use exact UID/resourceVersion preconditions. Core owns
   execution Pods and volumes. Configuration acceptance is distinct from readiness.
 - Secret/PVC: existing Kubernetes objects in the managed namespace. The Connector
@@ -93,8 +92,9 @@ clusters. There is no additional execution-access chart in this repository.
   write-only values in the Group namespace; Owner deletion requires the matching
   creation operation and exact UID/resourceVersion. PVC provisioning follows the native
   workspace contract; workload specs contain references.
-- ClusterCapabilities: read-only native inventory and section conditions. API
-  reachability and observed capability configuration do not prove execution.
+- Optional kubecan discovery. Administrators can read the class inventory and conditions.
+  The backend follows the current summary's page references and returns only the console fields.
+  Discovery availability is independent of Connector health.
 - Platform user/session: existing password, session revocation, CSRF and origin
   rules remain. Owner/Member grants live in SQL. Administrators can authorize
   existing GitOps groups. Kubernetes RBAC constrains the Operator Connector worker.
@@ -103,7 +103,7 @@ clusters. There is no additional execution-access chart in this repository.
 
 - Existing `/v1/auth/*` and `/v1/users/*` account interfaces.
 - `GET /v1/clusters`: configured connection summaries, with per-cluster errors.
-- `GET /v1/clusters/{clusterId}/capabilities`: native ClusterCapabilities list.
+- `GET /v1/clusters/{clusterId}/capabilities`: administrator view of kubecan RuntimeClasses, StorageClasses and conditions.
 - `GET/POST /v1/clusters/{clusterId}/agent-groups`.
 - `GET/PUT/DELETE /v1/clusters/{clusterId}/agent-groups/{groupName}`.
 - `GET/PUT/DELETE .../members[/{username}]`: UID-bound platform grants.
@@ -187,7 +187,7 @@ make check-operator-contract AGENTRALLY_OPERATOR_DIR=/path/to/agentrally-operato
 ```
 
 Synchronization renders the Operator's Helm chart, selects the served
-`arally.io/v1alpha1` schema of each of the five CRDs, and updates native snapshots
+`arally.io/v1alpha1` schema of each of the three CRDs, and updates native snapshots
 and OpenAPI. Contract checks compare those same rendered schemas. No Operator Go
 module is linked into the backend. The cross-repository CI workflow accepts an
 explicit Operator repository and commit/tag.
@@ -201,7 +201,7 @@ The optional spec.namespace remains immutable, including whether it was supplied
 The console edits template/container or templateRef in Definitions and definitionRef
 and execution-specific overrides in Instances. Operating mode has no form selector;
 create-only, start, suspend and resume express intent. Configuration edits preserve
-mode and native fields. Explicit restartToken requests execution replacement. It does not implement allocation or restart reconciliation.
+mode and native fields. A new restartToken requests Pod replacement. It does not implement allocation or restart reconciliation.
 The Orchestrator communicates with each Operator only through its outbound
 Connector. Scoped CR management, Secret metadata/create/delete and PVC reference
 reads follow the Operator's restricted management contract. Invocation remains a
@@ -224,7 +224,7 @@ CRD names, quota resource names, annotations and ownership identities.
 The Operator revision in `tests/operator.lock.json` requires an `agentrally-`
 prefix for explicit Group namespaces and uses `AGENTRALLY_MODEL_NAME`,
 `AGENTRALLY_WORKSPACE_PATH` and the `agentrally-workspace` volume/status key.
-Schema snapshots cover all five native CRDs, including AgentWorkspace. The UI
+Schema snapshots cover AgentGroup, AgentDefinition and AgentInstance. The UI
 reads namespace names from Operator status and does not derive them from Group names.
 
 Installed Helm releases, workload selectors, external Secret/PVC names and database

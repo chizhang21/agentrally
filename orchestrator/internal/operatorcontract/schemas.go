@@ -14,7 +14,7 @@ import (
 // Schemas renders the independently released chart and selects the served API
 // version explicitly. Helm metadata is excluded from the schema snapshots.
 func Schemas(root string) (map[string]map[string]any, error) {
-	names := []string{"agentgroups", "agentdefinitions", "agentinstances", "agentworkspaces", "clustercapabilities"}
+	names := []string{"agentgroups", "agentdefinitions", "agentinstances"}
 	args := []string{"template", "agentrally-operator", filepath.Join(root, "chart")}
 	for _, name := range names {
 		args = append(args, "--show-only", "templates/crds/arally.io_"+name+".yaml")

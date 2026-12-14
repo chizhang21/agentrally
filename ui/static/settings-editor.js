@@ -441,7 +441,7 @@ export class GroupSettingsEditor {
         row(
           field(
             "prewarmReplicas",
-            "Warm capacity per pool",
+            "Group warm capacity",
             values.prewarmReplicas,
             'type="number" min="0" max="2147483647"',
           ),
@@ -558,7 +558,7 @@ export class InstanceSettingsEditor {
           [
             ["inherit", t("Use definition default")],
             ["private", t("Automatic private PVC")],
-            ...((!resource && inventory.persistentWorkspaces) || this.persistent
+            ...(this.persistent
               ? [["persistent", t("Retained workspace (preview)")]]
               : []),
             ["existing", t("Existing PVC (retained)")],

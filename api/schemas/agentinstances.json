@@ -117,44 +117,6 @@
             }
           ]
         },
-        "lifecycle": {
-          "description": "AgentInstanceLifecycle controls execution cleanup, including Sandbox-owned PVCs.",
-          "properties": {
-            "maxLifetimeSeconds": {
-              "description": "MaxLifetimeSeconds bounds wall-clock execution lifetime from validated\nallocation, including suspension. Pod recreation does not reset it.",
-              "format": "int32",
-              "maximum": 2147483647,
-              "minimum": 1,
-              "type": "integer"
-            },
-            "retainFailed": {
-              "default": true,
-              "description": "RetainFailed skips completion TTL for failures; an absolute deadline still applies.",
-              "type": "boolean"
-            },
-            "shutdownPolicy": {
-              "default": "Retain",
-              "description": "ShutdownPolicy defaults to Retain, which keeps the AgentInstance and diagnostics\nafter execution cleanup. Delete removes the AgentInstance through its finalizer.",
-              "enum": [
-                "Retain",
-                "Delete"
-              ],
-              "type": "string"
-            },
-            "shutdownTime": {
-              "description": "ShutdownTime is an absolute deadline, including time spent waiting for dependencies.",
-              "format": "date-time",
-              "type": "string"
-            },
-            "ttlSecondsAfterFinished": {
-              "description": "TTLSecondsAfterFinished starts when Core confirms natural completion of the\ncurrent owned Pod. Suspension and Pod deletion do not start this TTL.",
-              "format": "int32",
-              "minimum": 0,
-              "type": "integer"
-            }
-          },
-          "type": "object"
-        },
         "operatingMode": {
           "default": "Running",
           "enum": [
@@ -168,7 +130,7 @@
           "properties": {
             "claimTimeoutSeconds": {
               "default": 60,
-              "description": "ClaimTimeoutSeconds bounds waiting for an owned, matching Sandbox allocation.\nApplication startup is observed separately; Lifecycle controls execution cleanup.",
+              "description": "ClaimTimeoutSeconds bounds waiting for an owned, matching Sandbox allocation.\nApplication startup is observed separately from this allocation budget.",
               "format": "int32",
               "maximum": 3600,
               "minimum": 1,
@@ -205,7 +167,7 @@
           ]
         },
         "restartToken": {
-          "description": "RestartToken changes explicitly replace this execution through its owning CR.",
+          "description": "RestartToken requests a process restart while preserving the allocated Sandbox and PVCs.",
           "maxLength": 128,
           "type": "string"
         },
@@ -217,7 +179,7 @@
         "workspace": {
           "properties": {
             "exclusive": {
-              "description": "Exclusive reserves the external PVC for this Instance UID until instance deletion.\nSuspension, expiry and explicit execution replacement retain the reservation.",
+              "description": "Exclusive reserves the external PVC for this Instance UID until instance deletion.\nSuspension, restart and revision updates retain the reservation.",
               "type": "boolean"
             },
             "existingClaimRef": {
@@ -239,26 +201,11 @@
               "minLength": 1,
               "type": "string"
             },
-            "persistence": {
-              "description": "Persistence retains platform data independently of execution. Recovery and GC are unavailable.",
-              "properties": {
-                "retentionSeconds": {
-                  "format": "int64",
-                  "maximum": 31536000,
-                  "minimum": 0,
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "retentionSeconds"
-              ],
-              "type": "object"
-            },
             "readOnly": {
               "type": "boolean"
             },
             "volumeClaimTemplate": {
-              "description": "VolumeClaimTemplate normally provisions a Core-owned PVC per Sandbox.\nWith Persistence, the Operator provisions one independently retained PVC.",
+              "description": "VolumeClaimTemplate normally provisions a Core-owned PVC per Sandbox.",
               "properties": {
                 "accessModes": {
                   "description": "accessModes contains the desired access modes the volume should have.\nMore info: https://kubernetes.io/docs/concepts/storage/persistent-volumes#access-modes-1",
@@ -432,10 +379,6 @@
             {
               "message": "exclusive requires existingClaimRef",
               "rule": "!has(self.exclusive) || !self.exclusive || has(self.existingClaimRef)"
-            },
-            {
-              "message": "persistence requires volumeClaimTemplate",
-              "rule": "!has(self.persistence) || has(self.volumeClaimTemplate)"
             }
           ]
         }
@@ -449,14 +392,6 @@
         {
           "message": "warmPoolRef cannot be added or removed after creation",
           "rule": "(has(self.provisioning) \u0026\u0026 has(self.provisioning.warmPoolRef)) == (has(oldSelf.provisioning) \u0026\u0026 has(oldSelf.provisioning.warmPoolRef))"
-        },
-        {
-          "message": "persistent workspace mode must be chosen at creation",
-          "rule": "(has(self.workspace) \u0026\u0026 has(self.workspace.persistence)) == (has(oldSelf.workspace) \u0026\u0026 has(oldSelf.workspace.persistence))"
-        },
-        {
-          "message": "persistent workspace configuration is immutable",
-          "rule": "!(has(oldSelf.workspace) \u0026\u0026 has(oldSelf.workspace.persistence)) || (has(self.workspace) \u0026\u0026 self.workspace == oldSelf.workspace)"
         }
       ]
     },
@@ -525,11 +460,31 @@
           ],
           "x-kubernetes-list-type": "map"
         },
+        "configuration": {
+          "description": "Configuration is the current Sandbox configuration; Provisioning retains its original allocation source.",
+          "properties": {
+            "poolName": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string"
+            },
+            "templateName": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "poolName",
+            "revision",
+            "templateName"
+          ],
+          "type": "object"
+        },
         "definition": {
           "description": "Definition pins the published configuration independently of later updates.",
           "properties": {
             "agentContainer": {
-              "description": "AgentContainer is the actual container name resolved from this revision.\nMissing on older bindings until the controller verifies that revision.",
+              "description": "AgentContainer is the actual container name resolved from this revision.",
               "type": "string"
             },
             "invocationProtocol": {
@@ -613,29 +568,17 @@
           "type": "object"
         },
         "lastRestartToken": {
-          "description": "LastRestartToken records the accepted restart request for idempotent replacement.",
+          "description": "LastRestartToken records the restart request applied to the Sandbox configuration.",
           "type": "string"
         },
         "lifecycle": {
           "properties": {
-            "expiredAt": {
-              "description": "ExpiredAt latches expiration, preventing execution resources from being recreated.",
-              "format": "date-time",
-              "type": "string"
-            },
-            "expiresAt": {
-              "format": "date-time",
-              "type": "string"
-            },
             "finishedAt": {
               "format": "date-time",
               "type": "string"
             },
             "finishedReason": {
               "description": "FinishedReason persists success/failure even when dependency conditions change.",
-              "type": "string"
-            },
-            "reason": {
               "type": "string"
             }
           },
@@ -655,6 +598,10 @@
         "provisioning": {
           "properties": {
             "claimName": {
+              "type": "string"
+            },
+            "claimUID": {
+              "description": "ClaimUID pins the allocation owner even if a same-name Claim is recreated.",
               "type": "string"
             },
             "completedAt": {
@@ -742,6 +689,59 @@
           },
           "type": "object"
         },
+        "update": {
+          "description": "Update records an accepted restart or revision update until it converges.",
+          "properties": {
+            "configuration": {
+              "description": "AgentInstanceConfiguration identifies an immutable configuration snapshot.",
+              "properties": {
+                "poolName": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "string"
+                },
+                "templateName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "poolName",
+                "revision",
+                "templateName"
+              ],
+              "type": "object"
+            },
+            "phase": {
+              "enum": [
+                "Stopping",
+                "Starting"
+              ],
+              "type": "string"
+            },
+            "restartToken": {
+              "type": "string"
+            },
+            "startedAt": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          "required": [
+            "configuration",
+            "phase",
+            "startedAt"
+          ],
+          "type": "object"
+        },
+        "volumeClaimUIDs": {
+          "additionalProperties": {
+            "description": "UID is a type that holds unique ID values, including UUIDs.  Because we\ndon't ONLY use UUIDs, this is an alias to string.  Being a type captures\nintent and helps make sure that UIDs and names do not get conflated.",
+            "type": "string"
+          },
+          "description": "VolumeClaimUIDs pins persistent volume identities independently of Pod recreation.",
+          "type": "object"
+        },
         "volumeClaims": {
           "additionalProperties": {
             "type": "string"
@@ -756,13 +756,6 @@
               "type": "string"
             },
             "uid": {
-              "description": "UID is a type that holds unique ID values, including UUIDs.  Because we\ndon't ONLY use UUIDs, this is an alias to string.  Being a type captures\nintent and helps make sure that UIDs and names do not get conflated.",
-              "type": "string"
-            },
-            "workspaceName": {
-              "type": "string"
-            },
-            "workspaceUID": {
               "description": "UID is a type that holds unique ID values, including UUIDs.  Because we\ndon't ONLY use UUIDs, this is an alias to string.  Being a type captures\nintent and helps make sure that UIDs and names do not get conflated.",
               "type": "string"
             }

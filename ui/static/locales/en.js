@@ -40,8 +40,7 @@ export default {
   "Write files that must persist under {path}. Files elsewhere in the container are outside this workspace.":
     "Write files that must persist under {path}. Files elsewhere in the container are outside this workspace.",
   "Suspend / resume": "Suspend / resume",
-  "Keeps the same PVC; lifetime and cleanup policies still apply.":
-    "Keeps the same PVC; lifetime and cleanup policies still apply.",
+  "Keeps the same PVC.": "Keeps the same PVC.",
   "Restart (replace execution)": "Restart (replace execution)",
   "Reuses the existing PVC and its data.":
     "Reuses the existing PVC and its data.",
@@ -50,8 +49,8 @@ export default {
   "Execution cleanup / Agent deletion": "Execution cleanup / Agent deletion",
   "Existing PVC is retained and remains externally managed.":
     "Existing PVC is retained and remains externally managed.",
-  "Private PVC is deleted with its execution. Expiry cleanup follows the lifecycle policy.":
-    "Private PVC is deleted with its execution. Expiry cleanup follows the lifecycle policy.",
+  "Private PVC is deleted with its Sandbox.":
+    "Private PVC is deleted with its Sandbox.",
   "Other template volumes": "Other template volumes",
   "Only the selected directory is persistent. Match the mount path to where your Agent saves its files.":
     "Only the selected directory is persistent. Match the mount path to where your Agent saves its files.",
@@ -443,14 +442,17 @@ export default {
     "Latest transition for each discovery condition. This is a current snapshot, not a complete event history.",
   "Recent discovery status changes reported by the cluster.":
     "Recent discovery status changes reported by the cluster.",
+  Handler: "Handler",
+  "Reporting nodes": "Reporting nodes",
+  "Registered nodes": "Registered nodes",
   RuntimeClasses: "RuntimeClasses",
   Family: "Family",
   StorageClasses: "StorageClasses",
   Provisioner: "Provisioner",
   "Observed cluster configuration; execution and network enforcement are not verified.":
     "Observed cluster configuration; execution and network enforcement are not verified.",
-  "No ClusterCapabilities resource has been published.":
-    "No ClusterCapabilities resource has been published.",
+  "No kubecan discovery report is available.":
+    "No kubecan discovery report is available.",
   "Namespace: {namespace}": "Namespace: {namespace}",
   "Persistent volume claims": "Persistent volume claims",
   "These resources are managed through Kubernetes or GitOps. Select existing references when creating an AgentInstance.":
@@ -504,8 +506,7 @@ export default {
     "AgentRally manages native Agent Groups and Agents across configured Kubernetes clusters. Platform accounts and group permissions are managed by the backend.",
   "Namespace is not owned by this AgentGroup":
     "Namespace is not owned by this Agent Group",
-  "Cluster API or ClusterCapabilities is unavailable":
-    "Cluster API or ClusterCapabilities is unavailable",
+  "Operator Connector is offline": "Operator Connector is offline",
   Refresh: "Refresh",
   "Select an existing SandboxTemplate": "Select an existing SandboxTemplate",
   "Configure environment variables in the referenced SandboxTemplate":
@@ -610,8 +611,8 @@ export default {
     "Single sign-on failed or expired. Please try again.",
   "Your password is managed by your identity provider.":
     "Your password is managed by your identity provider.",
-  "Delete {name}? Its sandbox and private workspace follow the configured lifecycle policy.":
-    "Delete {name}? Its sandbox and private workspace follow the configured lifecycle policy.",
+  "Delete {name}, its Sandbox and private workspace? Existing PVCs remain externally managed.":
+    "Delete {name}, its Sandbox and private workspace? Existing PVCs remain externally managed.",
   "Managed by SandboxTemplate": "Managed by SandboxTemplate",
   Workbench: "Workbench",
   Connections: "Connections",
@@ -739,8 +740,8 @@ export default {
   "Requested retention (seconds)": "Requested retention (seconds)",
   "Persistent workspace settings and the accepted template are immutable":
     "Persistent workspace settings and the accepted template are immutable",
-  "Persistence must be selected when creating the Agent":
-    "Persistence must be selected when creating the Agent",
+  "Use an existing PVC to retain files after Agent deletion.":
+    "Use an existing PVC to retain files after Agent deletion.",
   "Persistent workspaces pin the initial template revision; upgrades are unavailable":
     "Persistent workspaces pin the initial template revision; upgrades are unavailable",
   "Enter a non-negative whole number within the allowed range":
@@ -756,7 +757,7 @@ export default {
   "Ready warm Agents": "Ready warm Agents",
   "Prepared capacity is separate from template readiness. Warm Agents consume resources before assignment.":
     "Prepared capacity is separate from template readiness. Warm Agents consume resources before assignment.",
-  "Warm capacity per pool": "Warm capacity per pool",
+  "Group warm capacity": "Group warm capacity",
   "Total warm capacity limit": "Total warm capacity limit",
   "Warm capacity consumes cluster resources. Zero disables preparation; leave the total limit blank for no shared cap.":
     "Warm capacity consumes cluster resources. Zero disables preparation; leave the total limit blank for no shared cap.",
@@ -780,10 +781,10 @@ export default {
   "Upgrade template": "Upgrade template",
   Upgrade: "Upgrade",
   "New revision": "New revision",
-  "Upgrade replaces execution with the selected template revision. Check workspace behavior before continuing.":
-    "Upgrade replaces execution with the selected template revision. Check workspace behavior before continuing.",
-  "Restart replaces execution and keeps the accepted template revision.":
-    "Restart replaces execution and keeps the accepted template revision.",
+  "Upgrade applies the selected template revision and restarts the Pod.":
+    "Upgrade applies the selected template revision and restarts the Pod.",
+  "Restart replaces the Pod and keeps its Sandbox, PVCs and accepted template revision.":
+    "Restart replaces the Pod and keeps its Sandbox, PVCs and accepted template revision.",
   "A newer template revision is available. Use Upgrade template to apply it.":
     "A newer template revision is available. Use Upgrade template to apply it.",
   "Invocation protocol": "Invocation protocol",

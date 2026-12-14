@@ -119,15 +119,14 @@ def main():
             page.screenshot(path=str(output / 'template-prewarming.png'), full_page=True, animations='disabled')
             print('collection creation, inline Secrets and prewarming passed', flush=True)
 
-            # Create a persistent Group, then an Agent from the global collection.
+            # Create a Group, then attach an existing PVC from the global collection.
             page.goto(base + '/agent-groups?cluster=east')
             page.locator('[data-action=create-group]').click()
             page.locator('#field-name').fill('durable')
             page.locator('#field-namespace').fill('agentrally-durable')
-            page.locator('[name=persistentWorkspaces]').check()
             page.locator('#submit').click()
             page.locator('#dialog').wait_for(state='hidden')
-            assert fixture.groups['durable']['spec']['persistentWorkspaces'] is True
+            assert 'persistentWorkspaces' not in fixture.groups['durable']['spec']
             fixture.definitions['durable/worker'] = fixture.resource('AgentDefinition', 'worker', {'agentGroupRef': {'name': 'durable'}, 'template': 'generic', 'container': {'image': 'example/worker:v1'}}, 'agentrally-durable')
             page.goto(base + '/instances?cluster=east')
             page.locator('[data-action=create-instance]').click()
@@ -135,24 +134,22 @@ def main():
             page.locator('#submit').click()
             page.locator('#settings-name').fill('retained-agent')
             page.locator('#settings-definitionName').select_option('worker')
-            page.locator('#settings-workspaceSource').select_option('persistent')
-            page.locator('#settings-workspaceSize').fill('3Gi')
-            page.locator('#settings-retentionSeconds').fill('0')
+            page.locator('#settings-workspaceSource').select_option('existing')
+            page.locator('#settings-existingClaimName').select_option('retained')
             page.locator('#submit').click()
             page.wait_for_url('**/instances/retained-agent')
             retained = fixture.instances['durable/retained-agent']
-            assert retained['spec']['workspace']['persistence'] == {'retentionSeconds': 0}
-            assert 'Workspace and data are retained' in page.locator('.storage-card').inner_text()
-            assert 'no cleanup countdown is active' in page.locator('.storage-card').inner_text()
-            assert not page.locator('[data-action=upgrade]').count()
+            assert retained['spec']['workspace']['existingClaimRef'] == {'name': 'retained'}
+            assert 'persistence' not in retained['spec']['workspace']
+            assert 'Existing PVC is retained' in page.locator('.storage-card').inner_text()
             retained_spec = copy.deepcopy(retained['spec'])
             page.locator('[data-action=edit-instance]').click()
-            for name in ('workspaceSource', 'mountPath', 'workspaceSize', 'retentionSeconds', 'revision', 'definitionName'):
+            for name in ('workspaceSource', 'existingClaimName', 'revision', 'definitionName'):
                 assert page.locator('#settings-' + name).is_disabled(), name
             page.locator('#submit').click()
             page.locator('#dialog').wait_for(state='hidden')
             assert retained_spec == fixture.instances['durable/retained-agent']['spec']
-            print('persistent Group and Agent creation and immutability passed', flush=True)
+            print('Group and Agent creation with an existing PVC passed', flush=True)
 
             # Filtering composes with search and keeps Group identity visible.
             fixture.instances['demo/agent']['spec']['operatingMode'] = 'Suspended'

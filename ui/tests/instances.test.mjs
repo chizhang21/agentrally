@@ -166,17 +166,20 @@ test("unallocated suspended instances are not reported as previously paused exec
   assert.equal(instanceState(instance), "Running");
 });
 
-test("retained workspace policy is creation-only and cannot be silently discarded or upgraded", () => {
-  const created = instanceSpec(
-    {
-      definitionName: "worker",
-      workspaceSource: "persistent",
-      workspaceSize: "5Gi",
-      retentionSeconds: "86400",
-    },
-    "team",
+test("legacy retained workspaces are preserved but cannot be requested on new Agents", () => {
+  const created = {
+    agentGroupRef: { name: "team" },
+    definitionRef: { name: "worker" },
+    workspace: { persistence: { retentionSeconds: 86400 } },
+  };
+  assert.throws(
+    () =>
+      instanceSpec(
+        { definitionName: "worker", workspaceSource: "persistent" },
+        "team",
+      ),
+    /existing PVC/,
   );
-  assert.deepEqual(created.workspace.persistence, { retentionSeconds: 86400 });
   assert.deepEqual(
     instanceSpec(instanceValues(created), "team", created),
     created,
@@ -205,7 +208,7 @@ test("retained workspace policy is creation-only and cannot be silently discarde
         "team",
         { agentGroupRef: { name: "team" }, definitionRef: { name: "worker" } },
       ),
-    /creating/,
+    /existing PVC/,
   );
   assert.throws(
     () => upgradeSpec({ spec: created }, "b".repeat(64)),

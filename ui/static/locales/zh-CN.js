@@ -39,8 +39,7 @@ export default {
   "Write files that must persist under {path}. Files elsewhere in the container are outside this workspace.":
     "需要保留的文件应写入 {path} 下；容器内其他目录不属于此工作区。",
   "Suspend / resume": "暂停 / 恢复",
-  "Keeps the same PVC; lifetime and cleanup policies still apply.":
-    "沿用同一 PVC；执行寿命与到期清理策略仍生效。",
+  "Keeps the same PVC.": "保留原 PVC。",
   "Restart (replace execution)": "重启（替换执行）",
   "Reuses the existing PVC and its data.": "复用已有 PVC 及其中的数据。",
   "Creates a new private PVC. Data in the previous execution's PVC is not carried over.":
@@ -48,8 +47,8 @@ export default {
   "Execution cleanup / Agent deletion": "清理执行 / 删除 Agent",
   "Existing PVC is retained and remains externally managed.":
     "保留已有 PVC，由外部继续管理。",
-  "Private PVC is deleted with its execution. Expiry cleanup follows the lifecycle policy.":
-    "私有 PVC 随执行一起清理；到期如何清理由生命周期策略决定。",
+  "Private PVC is deleted with its Sandbox.":
+    "删除 Sandbox 时会一并删除私有 PVC。",
   "Other template volumes": "模板中的其他存储卷",
   "Only the selected directory is persistent. Match the mount path to where your Agent saves its files.":
     "持久化仅覆盖挂载目录。请将挂载路径设为 Agent 实际保存文件的目录。",
@@ -432,14 +431,16 @@ export default {
     "显示各能力发现条件最近一次状态变化。这是当前状态快照，不是完整的事件历史。",
   "Recent discovery status changes reported by the cluster.":
     "集群报告的能力发现状态变化。",
+  Handler: "运行时处理器",
+  "Reporting nodes": "上报此处理器的节点数",
+  "Registered nodes": "已注册驱动的节点数",
   RuntimeClasses: "RuntimeClasses",
   Family: "运行时类型",
   StorageClasses: "StorageClasses",
   Provisioner: "存储驱动",
   "Observed cluster configuration; execution and network enforcement are not verified.":
     "这里展示集群配置的观测结果，未验证实际运行和网络策略执行。",
-  "No ClusterCapabilities resource has been published.":
-    "集群尚未发布 ClusterCapabilities 资源。",
+  "No kubecan discovery report is available.": "暂无 kubecan 集群发现报告。",
   "Namespace: {namespace}": "命名空间：{namespace}",
   "Persistent volume claims": "持久卷声明",
   "These resources are managed through Kubernetes or GitOps. Select existing references when creating an AgentInstance.":
@@ -491,8 +492,7 @@ export default {
   "AgentRally manages native AgentGroups and AgentInstances across configured Kubernetes clusters. Platform accounts and group permissions are managed by the backend.":
     "AgentRally 管理已配置 Kubernetes 集群中的原生 Agent Group 和 Agent。平台账号与分组权限由后端管理。",
   "Namespace is not owned by this AgentGroup": "命名空间不属于此 Agent Group",
-  "Cluster API or ClusterCapabilities is unavailable":
-    "集群 API 或 ClusterCapabilities 不可用",
+  "Operator Connector is offline": "Operator Connector 已离线",
   Refresh: "刷新",
   "Select an existing SandboxTemplate": "请选择已有 SandboxTemplate",
   "Configure environment variables in the referenced SandboxTemplate":
@@ -594,8 +594,8 @@ export default {
     "单点登录失败或已过期，请重试。",
   "Your password is managed by your identity provider.":
     "此账号的密码由身份提供方管理。",
-  "Delete {name}? Its sandbox and private workspace follow the configured lifecycle policy.":
-    "删除 {name}？其沙箱和私有工作区将按已配置的生命周期策略处理。",
+  "Delete {name}, its Sandbox and private workspace? Existing PVCs remain externally managed.":
+    "删除 {name}、其 Sandbox 和私有工作区？已有 PVC 仍由外部管理。",
   "Managed by SandboxTemplate": "由 SandboxTemplate 管理",
   Workbench: "工作台",
   Connections: "接入",
@@ -721,8 +721,8 @@ export default {
   "Requested retention (seconds)": "请求保留时间（秒）",
   "Persistent workspace settings and the accepted template are immutable":
     "持久工作区配置和已接受模板不可更改",
-  "Persistence must be selected when creating the Agent":
-    "持久化必须在创建 Agent 时选择",
+  "Use an existing PVC to retain files after Agent deletion.":
+    "如需在删除 Agent 后保留文件，请使用已有 PVC。",
   "Persistent workspaces pin the initial template revision; upgrades are unavailable":
     "持久工作区固定初始模板版本；暂不支持升级",
   "Enter a non-negative whole number within the allowed range":
@@ -738,7 +738,7 @@ export default {
   "Ready warm Agents": "已就绪的预热数量",
   "Prepared capacity is separate from template readiness. Warm Agents consume resources before assignment.":
     "预热容量与模板就绪状态分别统计。预热 Agent 在分配前就会消耗资源。",
-  "Warm capacity per pool": "每个池的预热容量",
+  "Group warm capacity": "分组预热容量",
   "Total warm capacity limit": "预热总量上限",
   "Warm capacity consumes cluster resources. Zero disables preparation; leave the total limit blank for no shared cap.":
     "预热会消耗集群资源。设为 0 关闭预热；总量上限留空表示不限制共享总量。",
@@ -762,10 +762,10 @@ export default {
   "Upgrade template": "升级模板",
   Upgrade: "升级",
   "New revision": "新版本",
-  "Upgrade replaces execution with the selected template revision. Check workspace behavior before continuing.":
-    "升级会使用所选模板版本替换执行。继续之前请确认工作区行为。",
-  "Restart replaces execution and keeps the accepted template revision.":
-    "重启会替换执行，并保留已接受的模板版本。",
+  "Upgrade applies the selected template revision and restarts the Pod.":
+    "升级将应用所选模板版本并重启 Pod。",
+  "Restart replaces the Pod and keeps its Sandbox, PVCs and accepted template revision.":
+    "重启会替换 Pod，保留原 Sandbox、PVC 和已采用的模板版本。",
   "A newer template revision is available. Use Upgrade template to apply it.":
     "有新的模板版本可用，可通过“升级模板”应用。",
   "Invocation protocol": "调用协议",

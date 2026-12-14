@@ -1,10 +1,10 @@
 # Installation
 
-Install the standalone AgentRally Operator and agent-sandbox Core in each managed cluster.
+Install the standalone AgentRally Operator and agent-sandbox Core and Extensions in each managed cluster.
 The Operator connects outbound to the Orchestrator over HTTPS. The backend and UI
 may run in a separate cluster; they need no execution-cluster kubeconfig or RBAC.
 
-The supported Operator source revision is recorded in
+The candidate Operator source revision is recorded in
 [the compatibility pin](../tests/operator.lock.json). Install that revision when
 reproducing platform validation; PR and release workflows verify its CRD contract
 and execution lifecycle. A different Operator revision requires a fresh contract
@@ -69,10 +69,17 @@ The backend stores only credential hashes. A registration is not proof of connec
 Generating another invitation invalidates the previous unused one. Pending invitations are not exported in platform backups.
 An active runtime credential blocks a replacement enrollment until explicitly revoked.
 If the first response is lost, revoke the issued credential and generate a fresh invitation. The backend never replays its plaintext.
-Revoking a credential stops remote management, not the local workloads.
+Revocation disconnects remote management. Local workloads keep running.
+To pair the same installation again, stop the Connector, clear the revoked token from its named runtime Secret and provide a new invitation before starting it.
+A failed authentication never triggers automatic enrollment.
 
 For GitOps, prefer `connector.enrollmentSecret` (existing Secret containing `token`) instead of `--set-file connector.enrollmentToken`.
-The latter retains the invitation in Helm history. For a private CA, mount `ca.crt` via the enrollment Secret and set `connector.caFile=/var/run/agentrally-enrollment/ca.crt`.
+The latter retains the invitation in Helm history.
+For a private CA, mount `ca.crt` via the enrollment Secret and set `connector.caFile=/var/run/agentrally-enrollment/ca.crt`.
+After enrollment, remove only the `token` key so that the CA remains available at restart.
+
+Pairing authenticates the installation. It does not delegate access by Group.
+The Connector ClusterRole still permits cluster-wide get, list, create and delete on Secrets and ConfigMaps.
 
 **Older Operators / manual rotation:** the existing administrator `POST /v1/clusters/{clusterId}/connector-tokens` endpoint still issues a runtime token directly.
 Copy it once into the Operator release namespace. For example:

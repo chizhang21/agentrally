@@ -612,8 +612,10 @@ export function instanceSpec(form, group, original) {
         "Persistent workspace settings and the accepted template are immutable",
       ),
     );
-  if (original && !original.workspace?.persistence && source === "persistent")
-    throw new Error(t("Persistence must be selected when creating the Agent"));
+  if (!original?.workspace?.persistence && source === "persistent")
+    throw new Error(
+      t("Use an existing PVC to retain files after Agent deletion."),
+    );
   if (fields.some(changed)) {
     if (source === "inherit") delete spec.workspace;
     else if (source === "existing") {
@@ -626,7 +628,7 @@ export function instanceSpec(form, group, original) {
         readOnly: checked(value("readOnly")),
       };
       delete spec.workspace.volumeClaimTemplate;
-    } else if (["private", "persistent"].includes(source)) {
+    } else if (source === "private") {
       const originalWorkspace = structuredClone(spec.workspace);
       if (originalWorkspace) {
         delete originalWorkspace.existingClaimRef;
@@ -650,10 +652,6 @@ export function instanceSpec(form, group, original) {
         true,
       );
       spec.workspace = workspaceSpec.workspace;
-      if (source === "persistent")
-        spec.workspace.persistence = {
-          retentionSeconds: wholeNumber(value("retentionSeconds"), 31536000),
-        };
     } else throw new Error(t("Select a workspace source"));
     if (spec.workspace) {
       const path = spec.workspace.mountPath;

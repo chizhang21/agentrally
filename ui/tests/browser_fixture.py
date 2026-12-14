@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse
 ROOT=Path(__file__).resolve().parents[1]
-CLUSTERS=[{'id':'east','name':'East cluster','connectionState':'Online'},{'id':'west','name':'West cluster','connectionState':'Unavailable','reason':'Cluster API or ClusterCapabilities is unavailable'}]
+CLUSTERS=[{'id':'east','name':'East cluster','connectionState':'Online'},{'id':'west','name':'West cluster','connectionState':'Unavailable','reason':'Operator Connector is offline'}]
 def resource(kind,name,spec,namespace=None):
     obj={'apiVersion':'arally.io/v1alpha1','kind':kind,'metadata':{'name':name,'uid':kind+'-'+name,'resourceVersion':'1','generation':1},'spec':spec,'status':{}}
     if namespace:obj['metadata']['namespace']=namespace
@@ -33,7 +33,7 @@ definitions['demo/worker']=resource('AgentDefinition','worker',{'agentGroupRef':
 instances={'demo/agent':resource('AgentInstance','agent',{'agentGroupRef':{'name':'demo'},'definitionRef':{'name':'worker'},'operatingMode':'Running'},'agentrally-demo')}
 secrets={'provider':{'name':'provider','keys':['api-key'],'resourceVersion':'1'}}
 pvcs={'retained':{'name':'retained','spec':{'storageClassName':'block','accessModes':['ReadWriteOnce'],'resources':{'requests':{'storage':'20Gi'}}},'status':{'phase':'Bound','capacity':{'storage':'20Gi'}}}}
-capabilities=[{'metadata':{'name':'cluster','generation':1},'status':{'runtimes':[{'name':'kata','family':'kata','status':'Observed','eligibleNodes':2}],'storageClasses':[{'name':'block','provisioner':'csi.example','type':'Block','status':'Observed'}],'networkPolicy':{'status':'Supported','enforcementVerified':False},'conditions':[
+capabilities=[{'metadata':{'name':'cluster','generation':1},'status':{'facts':{'runtimeClasses':[{'name':'kata','handler':'kata-qemu','reportedNodes':2}],'storageClasses':[{'name':'block','provisioner':'csi.example','registeredNodes':1}]},'conditions':[
 {'type':'DiscoveryReady','status':'True','observedGeneration':1,'lastTransitionTime':'2026-10-20T01:00:00Z','reason':'ResourcesObserved','message':'Configuration observed'},
 {'type':'RuntimeDiscoveryReady','status':'True','observedGeneration':0,'lastTransitionTime':'2026-10-21T01:00:00Z','reason':'ResourcesObserved','message':'Previous configuration observed'},
 {'type':'StorageDiscoveryReady','status':'False','observedGeneration':1,'lastTransitionTime':'2026-10-22T01:00:00Z','reason':'PermissionDenied','message':'Storage discovery denied'}]}}]

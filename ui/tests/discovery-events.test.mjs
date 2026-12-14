@@ -32,7 +32,7 @@ test("discovery events sort transitions across reports with unknown times last",
   assert.match(html, /class="status warn">Warning/);
   assert.match(html, /class="status good">Normal/);
   assert.match(html, /class="status neutral">Unknown/);
-  assert.match(html, /ClusterCapabilities\/second/);
+  assert.match(html, /CapabilityDiscovery\/second/);
   assert.match(html, /datetime="2026-10-23T00:00:00Z"/);
   assert.match(html, /not a complete event history/);
   assert.doesNotMatch(html, /Invalid Date/);

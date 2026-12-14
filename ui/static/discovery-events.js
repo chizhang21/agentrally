@@ -38,7 +38,7 @@ export function renderDiscoveryEvents(reports = []) {
             event.timestamp === null
               ? `<span class="muted">${escape(t("Time unavailable"))}</span>`
               : `<time datetime="${escape(event.lastTransitionTime)}" title="${escape(event.lastTransitionTime)}">${escape(new Intl.DateTimeFormat(localeTag(), { dateStyle: "medium", timeStyle: "medium" }).format(event.timestamp))}</time>`;
-          return `<li class="discovery-event"><div class="event-heading"><span class="status ${tone}">${escape(t(label))}</span><strong>${code(event.type)}</strong>${time}</div><p class="event-reason">${escape(event.reason)}</p><p class="event-message">${escape(event.message)}</p><p class="subtext">${escape(t("Source"))}: ${code(`ClusterCapabilities/${event.source}`)}</p>${event.current ? "" : `<p class="subtext">${escape(t("Observed generation {observed} / current {current}", { observed: event.observedGeneration ?? "—", current: event.generation ?? "—" }))}</p>`}</li>`;
+          return `<li class="discovery-event"><div class="event-heading"><span class="status ${tone}">${escape(t(label))}</span><strong>${code(event.type)}</strong>${time}</div><p class="event-reason">${escape(event.reason)}</p><p class="event-message">${escape(event.message)}</p><p class="subtext">${escape(t("Source"))}: ${code(`CapabilityDiscovery/${event.source}`)}</p>${event.current ? "" : `<p class="subtext">${escape(t("Observed generation {observed} / current {current}", { observed: event.observedGeneration ?? "—", current: event.generation ?? "—" }))}</p>`}</li>`;
         })
         .join("")}</ol>`
     : empty(

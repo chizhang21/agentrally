@@ -70,7 +70,7 @@ func fixtureNative(t *testing.T, admin bool) *nativeFixture {
 	workload.SetUID("workload-uid")
 	workload.SetResourceVersion("20")
 	secret := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"name": "model", "namespace": "agentrally-demo", "annotations": map[string]any{"kubectl.kubernetes.io/last-applied-configuration": "sensitive-annotation"}}, "data": map[string]any{"token": "sensitive-value"}, "type": "Opaque"}}
-	kinds := map[schema.GroupVersionResource]string{groupGVR: "AgentGroupList", definitionGVR: "AgentDefinitionList", instanceGVR: "AgentInstanceList", capabilitiesGVR: "ClusterCapabilitiesList", {Version: "v1", Resource: "secrets"}: "SecretList", {Version: "v1", Resource: "persistentvolumeclaims"}: "PersistentVolumeClaimList"}
+	kinds := map[schema.GroupVersionResource]string{groupGVR: "AgentGroupList", definitionGVR: "AgentDefinitionList", instanceGVR: "AgentInstanceList", capabilitiesGVR: "CapabilityDiscoveryList", {Version: "v1", Resource: "secrets"}: "SecretList", {Version: "v1", Resource: "persistentvolumeclaims"}: "PersistentVolumeClaimList"}
 	definition := newResource("AgentDefinition", "definition", "agentrally-demo", map[string]any{"agentGroupRef": map[string]any{"name": "demo"}, "template": "generic", "container": map[string]any{"image": "example/agent:v1"}})
 	definition.SetUID("definition-uid")
 	definition.SetResourceVersion("30")

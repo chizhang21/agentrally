@@ -505,10 +505,12 @@ function clusterOverview() {
           ],
         ]) +
           `<div class="card-body"><p class="summary-note">${escape(t("Connection status reflects the Operator Connector."))}</p>${cluster?.reason ? notice(t(cluster.reason), "warn") : ""}</div>`,
-        link(
-          clusterURL(route.clusterId, "capabilities"),
-          t("View capabilities"),
-        ),
+        auth.session.user.platformAdmin
+          ? link(
+              clusterURL(route.clusterId, "capabilities"),
+              t("View capabilities"),
+            )
+          : "",
       ) +
       card(
         t("Operating summary"),
@@ -623,8 +625,7 @@ function render() {
         "agent-groups",
         "definitions",
         "instances",
-        "capabilities",
-        "events",
+        ...(auth.session.user.platformAdmin ? ["capabilities", "events"] : []),
       ].map((tab) => [
         tab,
         clusterURL(route.clusterId, tab),
@@ -646,36 +647,32 @@ function render() {
         "Observed cluster configuration; execution and network enforcement are not verified.",
       );
       for (const report of state.capabilities || []) {
-        const status = report.status || {};
+        const facts = report.status?.facts || {};
         body += card(
           t("RuntimeClasses"),
           table(
-            ["Name", "Family", "Status", "Eligible nodes"],
-            (status.runtimes || []).map((item) => [
+            ["Name", "Handler", "Reporting nodes"],
+            (facts.runtimeClasses || []).map((item) => [
               code(item.name),
-              escape(item.family),
-              escape(item.status),
-              escape(item.eligibleNodes),
+              code(item.handler),
+              escape(item.reportedNodes ?? "—"),
             ]),
           ),
         );
         body += card(
           t("StorageClasses"),
           table(
-            ["Name", "Provisioner", "Type", "Status"],
-            (status.storageClasses || []).map((item) => [
+            ["Name", "Provisioner", "Registered nodes"],
+            (facts.storageClasses || []).map((item) => [
               code(item.name),
               code(item.provisioner),
-              escape(item.type),
-              escape(item.status),
+              escape(item.registeredNodes ?? "—"),
             ]),
           ),
         );
       }
       if (!state.capabilities?.length)
-        body += notice(
-          t("No ClusterCapabilities resource has been published."),
-        );
+        body += notice(t("No kubecan discovery report is available."));
     } else if (route.tab === "events") {
       description = t(
         "Recent discovery status changes reported by the cluster.",
@@ -813,17 +810,7 @@ function render() {
           ],
           [t("Pod security"), code(group.spec.podSecurity || "Restricted")],
           [
-            t("Retained workspaces"),
-            escape(
-              t(
-                group.spec.persistentWorkspaces
-                  ? "Enabled at creation"
-                  : "Disabled",
-              ),
-            ),
-          ],
-          [
-            t("Warm capacity per pool"),
+            t("Group warm capacity"),
             code(String(group.spec.prewarming?.replicas ?? 0)),
           ],
           [
@@ -1783,12 +1770,6 @@ async function handle(action, name) {
           "Maximum AgentInstances",
           "20",
           'type="number" min="1" required',
-        ) +
-        `<label class="inline-option"><input type="checkbox" name="persistentWorkspaces">${escape(t("Allow retained workspaces (preview)"))}</label>` +
-        notice(
-          t(
-            "This choice is permanent. Retained workspaces protect data after deletion; recovery and automatic cleanup are not available.",
-          ),
         ),
       async (form) => {
         await api.request(api.groupPath(route.clusterId), {
@@ -1796,7 +1777,6 @@ async function handle(action, name) {
           body: {
             name: form.name,
             spec: {
-              persistentWorkspaces: form.persistentWorkspaces === "on",
               ...(form.namespace ? { namespace: form.namespace } : {}),
               quota: {
                 hard: { "count/agentinstances.arally.io": form.quota },
@@ -1825,9 +1805,13 @@ async function handle(action, name) {
     const { clusterId, groupName, path } = route;
     const [secretList, inventory, pvcList, definitionList] = await Promise.all([
       api.request(`${base}/secrets`),
-      api
-        .request(`/v1/clusters/${encodeURIComponent(clusterId)}/capabilities`)
-        .catch(() => ({ items: [] })),
+      auth.session.user.platformAdmin
+        ? api
+            .request(
+              `/v1/clusters/${encodeURIComponent(clusterId)}/capabilities`,
+            )
+            .catch(() => ({ items: [] }))
+        : { items: [] },
       api.request(`${base}/pvcs`),
       api.request(`${base}/definitions`),
     ]);
@@ -1870,7 +1854,6 @@ async function handle(action, name) {
       },
     );
     const editorInventory = {
-      persistentWorkspaces: !!state.group.resource.spec.persistentWorkspaces,
       createSecret: () => createSecret(api, base),
       namespace:
         state.group.resource.status?.namespace ||
@@ -1878,9 +1861,11 @@ async function handle(action, name) {
       secrets: secretList.items,
       pvcs: pvcList.items,
       definitions: definitionList.items,
-      runtimeClasses: inventory.items.flatMap((x) => x.status?.runtimes || []),
+      runtimeClasses: inventory.items.flatMap(
+        (x) => x.status?.facts?.runtimeClasses || [],
+      ),
       storageClasses: inventory.items.flatMap(
-        (x) => x.status?.storageClasses || [],
+        (x) => x.status?.facts?.storageClasses || [],
       ),
     };
     settingsEditor = new (
@@ -1931,8 +1916,8 @@ async function handle(action, name) {
       notice(
         t(
           upgrading
-            ? "Upgrade replaces execution with the selected template revision. Check workspace behavior before continuing."
-            : "Restart replaces execution and keeps the accepted template revision.",
+            ? "Upgrade applies the selected template revision and restarts the Pod."
+            : "Restart replaces the Pod and keeps its Sandbox, PVCs and accepted template revision.",
         ),
       ) +
         (upgrading
@@ -1986,7 +1971,7 @@ async function handle(action, name) {
           : "Delete AgentInstance",
       notice(
         t(
-          "Delete {name}? Its sandbox and private workspace follow the configured lifecycle policy.",
+          "Delete {name}, its Sandbox and private workspace? Existing PVCs remain externally managed.",
           {
             name: object.metadata.name,
           },

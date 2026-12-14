@@ -9,7 +9,7 @@ The resource API uses administrator-chosen cluster IDs and native Kubernetes nam
 | Route | Behavior |
 | --- | --- |
 | `GET /v1/clusters` | Configured connection availability; no credentials |
-| `GET /v1/clusters/{clusterId}/capabilities` | Native ClusterCapabilities inventory |
+| `GET /v1/clusters/{clusterId}/capabilities` | Administrator view of the current kubecan class inventory and conditions |
 | `POST /v1/clusters/{clusterId}/connector-enrollments` | Administrator issues a single-use 15-minute invitation for this cluster; exchange at `POST /internal/connectors/{clusterId}/enroll` using Bearer auth, no body |
 | `GET/POST/DELETE /v1/clusters/{clusterId}/connector-tokens[/{tokenId}]` | Administrator token metadata, one-time issue and revocation for the outbound Operator Connector |
 | `GET/POST .../agent-groups` | List authorized groups / create native group with Owner grant |
@@ -29,10 +29,10 @@ also carry `role` and the backend membership identity.
 Definitions use agentGroupRef, template/container or templateRef, security,
 modelProvider and an optional private workspace default. Instances reference a
 Definition using definitionRef and optional revision; their remaining fields are
-operatingMode, workspace, provisioning, lifecycle, interaction and restartToken.
+operatingMode, workspace, provisioning, interaction and restartToken.
 Workspace selects exactly one of volumeClaimTemplate or existingClaimRef; existing
 PVCs belong on Instances and are never adopted/deleted. The built-in templates are
-generic, assistant and coding. Refer to the five embedded native schemas.
+generic, assistant and coding. Refer to the three embedded Operator schemas.
 Existing /workloads URLs alias Instances, without old AgentClaim spec conversion.
 
 Writes acknowledge Kubernetes acceptance. Group/instance delete returns 202 for

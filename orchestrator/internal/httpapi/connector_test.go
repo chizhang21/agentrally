@@ -55,6 +55,9 @@ func TestConnectorCredentialIssuanceAuthorizationAndRevocation(t *testing.T) {
 	}
 
 	member := fixtureNative(t, false)
+	if out := member.request("GET", "/v1/clusters/east/capabilities", "", ""); out.Code != 403 {
+		t.Fatal("non-administrator read cluster inventory", out.Code)
+	}
 	member.server.Connector = connector.New(member.server.Store.Repository.(*metadata.Database))
 	member.server.Connector.Register("east")
 	member.handler = member.server.Handler()

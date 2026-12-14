@@ -72,7 +72,7 @@ func response(code, description string, s schema) schema {
 }
 func main() {
 	schemas := schema{}
-	for _, value := range []any{api.User{}, api.Credentials{}, api.LoginResult{}, api.AgentGroupMember{}, api.MemberUpdate{}, api.UserCreate{}, api.UserUpdate{}, api.PasswordReset{}, api.PasswordChange{}, api.AuthConfig{}, api.OIDCLogin{}, api.PlatformConfig{}, api.IntegrationStatus{}, api.Cluster{}, api.E2BBinding{}, api.E2BBindingHealth{}, api.E2BLimits{}, api.E2BBindingCreate{}, api.E2BBindingUpdate{}, api.E2BKey{}, api.E2BKeyCreate{}, api.ToolGatewayGroup{}, api.ToolTarget{}, api.ToolCredentialRef{}, api.ToolCredentialInput{}, api.ToolTargetInput{}, api.ToolGatewayReplace{}, api.ToolGatewayKey{}, api.ToolGatewayKeyCreate{}, api.GatewayTool{}, api.ToolGatewayMetrics{}} {
+	for _, value := range []any{api.User{}, api.Credentials{}, api.LoginResult{}, api.AgentGroupMember{}, api.MemberUpdate{}, api.UserCreate{}, api.UserUpdate{}, api.PasswordReset{}, api.PasswordChange{}, api.AuthConfig{}, api.OIDCLogin{}, api.PlatformConfig{}, api.IntegrationStatus{}, api.Cluster{}, api.CapabilityDiscovery{}, api.DiscoveryMetadata{}, api.DiscoveryStatus{}, api.DiscoveryFacts{}, api.RuntimeClass{}, api.StorageClass{}, api.DiscoveryCondition{}, api.E2BBinding{}, api.E2BBindingHealth{}, api.E2BLimits{}, api.E2BBindingCreate{}, api.E2BBindingUpdate{}, api.E2BKey{}, api.E2BKeyCreate{}, api.ToolGatewayGroup{}, api.ToolTarget{}, api.ToolCredentialRef{}, api.ToolCredentialInput{}, api.ToolTargetInput{}, api.ToolGatewayReplace{}, api.ToolGatewayKey{}, api.ToolGatewayKeyCreate{}, api.GatewayTool{}, api.ToolGatewayMetrics{}} {
 		typ := reflect.TypeOf(value)
 		schemas[typ.Name()] = object(typ)
 	}
@@ -81,7 +81,7 @@ func main() {
 	schemas["SecretCreate"] = schema{"type": "object", "additionalProperties": false, "required": []string{"name", "data"}, "properties": schema{"name": schema{"type": "string"}, "type": schema{"type": "string", "enum": []string{"Opaque", "kubernetes.io/dockerconfigjson"}}, "data": schema{"type": "object", "writeOnly": true, "minProperties": 1, "additionalProperties": schema{"type": "string"}}}}
 	schemas["ConnectorToken"] = schema{"type": "object", "additionalProperties": false, "properties": schema{"id": schema{"type": "string"}, "clusterId": schema{"type": "string"}, "name": schema{"type": "string"}, "prefix": schema{"type": "string"}, "createdAt": schema{"type": "string", "format": "date-time"}, "revokedAt": schema{"type": "string", "format": "date-time"}}}
 	schemas["ConnectorTokenIssue"] = schema{"type": "object", "additionalProperties": false, "required": []string{"name"}, "properties": schema{"name": schema{"type": "string", "minLength": 1, "maxLength": 80}}}
-	for _, kind := range []struct{ name, resource string }{{"AgentGroup", "agentgroups"}, {"AgentDefinition", "agentdefinitions"}, {"AgentInstance", "agentinstances"}, {"ClusterCapabilities", "clustercapabilities"}} {
+	for _, kind := range []struct{ name, resource string }{{"AgentGroup", "agentgroups"}, {"AgentDefinition", "agentdefinitions"}, {"AgentInstance", "agentinstances"}} {
 		schemas[kind.name] = api.NativeSchema(kind.resource)
 		schemas[kind.name+"View"] = schema{"type": "object", "properties": schema{"resource": ref(kind.name), "role": schema{"type": "string", "enum": []string{"Owner", "Member"}}, "membershipId": schema{"type": "string", "format": "uuid"}}, "required": []string{"resource"}}
 		specRef := schema{"$ref": "#/components/schemas/" + kind.name + "/properties/spec"}
@@ -131,7 +131,7 @@ func main() {
 	add("/users/{username}", "patch", "Disable or enable account (administrator)", ref("User"), ref("UserUpdate"), "200", false)
 	add("/users/{username}/password", "post", "Reset password (administrator)", ref("User"), ref("PasswordReset"), "200", false)
 	add("/clusters", "get", "List administrator-configured connections", list(ref("Cluster")), nil, "200", false)
-	add("/clusters/{clusterId}/capabilities", "get", "Read native capability inventory", list(ref("ClusterCapabilities")), nil, "200", false)
+	add("/clusters/{clusterId}/capabilities", "get", "Read kubecan class inventory and conditions (administrator)", list(ref("CapabilityDiscovery")), nil, "200", false)
 	add("/clusters/{clusterId}/connector-enrollments", "post", "Issue a single-use 15-minute Connector enrollment token (administrator)", schema{"type": "object", "properties": schema{"clusterId": schema{"type": "string"}, "endpoint": schema{"type": "string"}, "operatorChartVersion": schema{"type": "string"}, "token": schema{"type": "string"}, "expiresAt": schema{"type": "string", "format": "date-time"}}}, nil, "201", false)
 	tokenBase := "/clusters/{clusterId}/connector-tokens"
 	add(tokenBase, "get", "List Operator Connector credential metadata (administrator)", list(ref("ConnectorToken")), nil, "200", false)

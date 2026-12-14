@@ -922,7 +922,7 @@
                 "type": "object"
               },
               "prewarming": {
-                "description": "Prewarming requests capacity before any Instance exists. Enabling it asserts\nthat this application can safely run without instance identity or data.\nGroup prewarming supplies the per-pool cap and optional shared budget.\nThis policy is excluded from immutable application revisions.",
+                "description": "Prewarming requests capacity before any Instance exists. Enabling it asserts\nthat this application can safely run without instance identity or data.\nThe Group limits the total number of managed spares.\nThis policy is excluded from immutable application revisions.",
                 "properties": {
                   "replicas": {
                     "description": "Replicas is the requested number of ready, unassigned Sandboxes. Zero disables\nproactive preparation; only probe-checked, stateless applications are eligible.",
@@ -937,10 +937,11 @@
                 "type": "object"
               },
               "security": {
-                "description": "AgentSecurity selects the process identity; SCC authorization remains an\nadministrator operation outside the Operator's RBAC.",
+                "description": "AgentSecurity selects process identity and built-in capability defaults.\nNamespace and ServiceAccount authorization remain administrator-managed.",
                 "properties": {
                   "profile": {
                     "default": "Restricted",
+                    "description": "Profile defaults to Restricted. For built-in templates, Restricted drops all\nLinux capabilities; AnyUID uses the container runtime's default capabilities.",
                     "enum": [
                       "Restricted",
                       "AnyUID"
@@ -999,7 +1000,7 @@
                 "description": "Workspace provides a private PVC-template default. Existing user PVCs are\nbound separately on each AgentInstance.",
                 "properties": {
                   "exclusive": {
-                    "description": "Exclusive reserves the external PVC for this Instance UID until instance deletion.\nSuspension, expiry and explicit execution replacement retain the reservation.",
+                    "description": "Exclusive reserves the external PVC for this Instance UID until instance deletion.\nSuspension, restart and revision updates retain the reservation.",
                     "type": "boolean"
                   },
                   "existingClaimRef": {
@@ -1021,26 +1022,11 @@
                     "minLength": 1,
                     "type": "string"
                   },
-                  "persistence": {
-                    "description": "Persistence retains platform data independently of execution. Recovery and GC are unavailable.",
-                    "properties": {
-                      "retentionSeconds": {
-                        "format": "int64",
-                        "maximum": 31536000,
-                        "minimum": 0,
-                        "type": "integer"
-                      }
-                    },
-                    "required": [
-                      "retentionSeconds"
-                    ],
-                    "type": "object"
-                  },
                   "readOnly": {
                     "type": "boolean"
                   },
                   "volumeClaimTemplate": {
-                    "description": "VolumeClaimTemplate normally provisions a Core-owned PVC per Sandbox.\nWith Persistence, the Operator provisions one independently retained PVC.",
+                    "description": "VolumeClaimTemplate normally provisions a Core-owned PVC per Sandbox.",
                     "properties": {
                       "accessModes": {
                         "description": "accessModes contains the desired access modes the volume should have.\nMore info: https://kubernetes.io/docs/concepts/storage/persistent-volumes#access-modes-1",
@@ -1209,7 +1195,7 @@
                 "x-kubernetes-validations": [
                   {
                     "message": "existing workspaces belong to AgentInstance, not a reusable definition",
-                    "rule": "!has(self.existingClaimRef) \u0026\u0026 !has(self.persistence)"
+                    "rule": "!has(self.existingClaimRef)"
                   },
                   {
                     "message": "select exactly one of volumeClaimTemplate or existingClaimRef",
@@ -1218,10 +1204,6 @@
                   {
                     "message": "exclusive requires existingClaimRef",
                     "rule": "!has(self.exclusive) || !self.exclusive || has(self.existingClaimRef)"
-                  },
-                  {
-                    "message": "persistence requires volumeClaimTemplate",
-                    "rule": "!has(self.persistence) || has(self.volumeClaimTemplate)"
                   }
                 ]
               }
@@ -1354,10 +1336,6 @@
                 ],
                 "type": "object"
               },
-              "standaloneRevisions": {
-                "description": "StandaloneRevisions is set before publishing revisions in a persistent Group.",
-                "type": "boolean"
-              },
               "templateName": {
                 "type": "string"
               }
@@ -1444,7 +1422,7 @@
           "spec": {
             "properties": {
               "allocationPaused": {
-                "description": "AllocationPaused blocks new Sandboxinstances. Submitted allocations, running\nexecutions, suspension and cleanup continue normally.",
+                "description": "AllocationPaused blocks new Sandbox allocations. Submitted allocations, running\nexecutions, suspension and cleanup continue normally.",
                 "type": "boolean"
               },
               "executionPolicy": {
@@ -2044,17 +2022,6 @@
                 },
                 "type": "object"
               },
-              "persistentWorkspaces": {
-                "default": false,
-                "description": "PersistentWorkspaces enables standalone namespace and revision ownership for new Groups.",
-                "type": "boolean",
-                "x-kubernetes-validations": [
-                  {
-                    "message": "persistentWorkspaces cannot change after creation",
-                    "rule": "self == oldSelf"
-                  }
-                ]
-              },
               "podSecurity": {
                 "default": "Restricted",
                 "description": "PodSecurity defaults to Restricted. Baseline is an administrator opt-in\nfor root or fixed-UID images; it does not grant OpenShift SCC permissions.",
@@ -2065,22 +2032,16 @@
                 "type": "string"
               },
               "prewarming": {
-                "description": "Prewarming controls only AgentRally-managed pools. Omitted preserves manual\nscaling and removes unused pools immediately; external pools are never scaled.",
+                "description": "Prewarming caps managed spares requested by Definitions. Omit to disable.",
                 "properties": {
-                  "idleTTLSeconds": {
-                    "description": "IdleTTLSeconds retains an unused pool before foreground deletion.\nZero removes unused capacity immediately. Group deletion bypasses this delay.",
-                    "format": "int32",
-                    "minimum": 0,
-                    "type": "integer"
-                  },
                   "maxTotalReplicas": {
-                    "description": "MaxTotalReplicas caps desired managed spares across configurations.\nThe Group distributes this budget evenly in stable pool-name order.\nExternal pools are excluded; ResourceQuota remains the admission boundary.",
+                    "description": "Deprecated: retained as an additional upper bound for existing Group budgets.",
                     "format": "int32",
                     "minimum": 0,
                     "type": "integer"
                   },
                   "replicas": {
-                    "description": "Replicas is the default spare count, and the per-pool cap for proactive Definitions.\nThese run real applications and consume compute, storage and credentials.",
+                    "description": "Replicas caps the total number of managed spares. Zero disables preparation.",
                     "format": "int32",
                     "minimum": 0,
                     "type": "integer"
@@ -2236,8 +2197,9 @@
               "namespace": {
                 "type": "string"
               },
-              "namespaceUID": {
-                "description": "NamespaceUID pins the standalone namespace before persistent allocation is allowed.",
+              "networkPolicyObservedAt": {
+                "description": "NetworkPolicyObservedAt is the time of the last provider configuration check, not a traffic probe.",
+                "format": "date-time",
                 "type": "string"
               },
               "observedGeneration": {
@@ -2253,12 +2215,8 @@
                         "format": "int32",
                         "type": "integer"
                       },
-                      "expired": {
-                        "format": "int32",
-                        "type": "integer"
-                      },
                       "pending": {
-                        "description": "Pending counts non-expired, non-deleting instances that are neither Ready nor suspended.",
+                        "description": "Pending counts non-deleting instances that are neither Ready nor suspended.",
                         "format": "int32",
                         "type": "integer"
                       },
@@ -2277,7 +2235,6 @@
                     },
                     "required": [
                       "available",
-                      "expired",
                       "pending",
                       "ready",
                       "suspended",
@@ -2561,44 +2518,6 @@
                   }
                 ]
               },
-              "lifecycle": {
-                "description": "AgentInstanceLifecycle controls execution cleanup, including Sandbox-owned PVCs.",
-                "properties": {
-                  "maxLifetimeSeconds": {
-                    "description": "MaxLifetimeSeconds bounds wall-clock execution lifetime from validated\nallocation, including suspension. Pod recreation does not reset it.",
-                    "format": "int32",
-                    "maximum": 2147483647,
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  "retainFailed": {
-                    "default": true,
-                    "description": "RetainFailed skips completion TTL for failures; an absolute deadline still applies.",
-                    "type": "boolean"
-                  },
-                  "shutdownPolicy": {
-                    "default": "Retain",
-                    "description": "ShutdownPolicy defaults to Retain, which keeps the AgentInstance and diagnostics\nafter execution cleanup. Delete removes the AgentInstance through its finalizer.",
-                    "enum": [
-                      "Retain",
-                      "Delete"
-                    ],
-                    "type": "string"
-                  },
-                  "shutdownTime": {
-                    "description": "ShutdownTime is an absolute deadline, including time spent waiting for dependencies.",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "ttlSecondsAfterFinished": {
-                    "description": "TTLSecondsAfterFinished starts when Core confirms natural completion of the\ncurrent owned Pod. Suspension and Pod deletion do not start this TTL.",
-                    "format": "int32",
-                    "minimum": 0,
-                    "type": "integer"
-                  }
-                },
-                "type": "object"
-              },
               "operatingMode": {
                 "default": "Running",
                 "enum": [
@@ -2612,7 +2531,7 @@
                 "properties": {
                   "claimTimeoutSeconds": {
                     "default": 60,
-                    "description": "ClaimTimeoutSeconds bounds waiting for an owned, matching Sandbox allocation.\nApplication startup is observed separately; Lifecycle controls execution cleanup.",
+                    "description": "ClaimTimeoutSeconds bounds waiting for an owned, matching Sandbox allocation.\nApplication startup is observed separately from this allocation budget.",
                     "format": "int32",
                     "maximum": 3600,
                     "minimum": 1,
@@ -2649,7 +2568,7 @@
                 ]
               },
               "restartToken": {
-                "description": "RestartToken changes explicitly replace this execution through its owning CR.",
+                "description": "RestartToken requests a process restart while preserving the allocated Sandbox and PVCs.",
                 "maxLength": 128,
                 "type": "string"
               },
@@ -2661,7 +2580,7 @@
               "workspace": {
                 "properties": {
                   "exclusive": {
-                    "description": "Exclusive reserves the external PVC for this Instance UID until instance deletion.\nSuspension, expiry and explicit execution replacement retain the reservation.",
+                    "description": "Exclusive reserves the external PVC for this Instance UID until instance deletion.\nSuspension, restart and revision updates retain the reservation.",
                     "type": "boolean"
                   },
                   "existingClaimRef": {
@@ -2683,26 +2602,11 @@
                     "minLength": 1,
                     "type": "string"
                   },
-                  "persistence": {
-                    "description": "Persistence retains platform data independently of execution. Recovery and GC are unavailable.",
-                    "properties": {
-                      "retentionSeconds": {
-                        "format": "int64",
-                        "maximum": 31536000,
-                        "minimum": 0,
-                        "type": "integer"
-                      }
-                    },
-                    "required": [
-                      "retentionSeconds"
-                    ],
-                    "type": "object"
-                  },
                   "readOnly": {
                     "type": "boolean"
                   },
                   "volumeClaimTemplate": {
-                    "description": "VolumeClaimTemplate normally provisions a Core-owned PVC per Sandbox.\nWith Persistence, the Operator provisions one independently retained PVC.",
+                    "description": "VolumeClaimTemplate normally provisions a Core-owned PVC per Sandbox.",
                     "properties": {
                       "accessModes": {
                         "description": "accessModes contains the desired access modes the volume should have.\nMore info: https://kubernetes.io/docs/concepts/storage/persistent-volumes#access-modes-1",
@@ -2876,10 +2780,6 @@
                   {
                     "message": "exclusive requires existingClaimRef",
                     "rule": "!has(self.exclusive) || !self.exclusive || has(self.existingClaimRef)"
-                  },
-                  {
-                    "message": "persistence requires volumeClaimTemplate",
-                    "rule": "!has(self.persistence) || has(self.volumeClaimTemplate)"
                   }
                 ]
               }
@@ -2893,14 +2793,6 @@
               {
                 "message": "warmPoolRef cannot be added or removed after creation",
                 "rule": "(has(self.provisioning) \u0026\u0026 has(self.provisioning.warmPoolRef)) == (has(oldSelf.provisioning) \u0026\u0026 has(oldSelf.provisioning.warmPoolRef))"
-              },
-              {
-                "message": "persistent workspace mode must be chosen at creation",
-                "rule": "(has(self.workspace) \u0026\u0026 has(self.workspace.persistence)) == (has(oldSelf.workspace) \u0026\u0026 has(oldSelf.workspace.persistence))"
-              },
-              {
-                "message": "persistent workspace configuration is immutable",
-                "rule": "!(has(oldSelf.workspace) \u0026\u0026 has(oldSelf.workspace.persistence)) || (has(self.workspace) \u0026\u0026 self.workspace == oldSelf.workspace)"
               }
             ]
           },
@@ -2968,6 +2860,26 @@
                   "type"
                 ],
                 "x-kubernetes-list-type": "map"
+              },
+              "configuration": {
+                "description": "Configuration is the current Sandbox configuration; Provisioning retains its original allocation source.",
+                "properties": {
+                  "poolName": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "string"
+                  },
+                  "templateName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "poolName",
+                  "revision",
+                  "templateName"
+                ],
+                "type": "object"
               },
               "definition": {
                 "description": "Definition pins the published configuration independently of later updates.",
@@ -3057,29 +2969,17 @@
                 "type": "object"
               },
               "lastRestartToken": {
-                "description": "LastRestartToken records the accepted restart request for idempotent replacement.",
+                "description": "LastRestartToken records the restart request applied to the Sandbox configuration.",
                 "type": "string"
               },
               "lifecycle": {
                 "properties": {
-                  "expiredAt": {
-                    "description": "ExpiredAt latches expiration, preventing execution resources from being recreated.",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "expiresAt": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
                   "finishedAt": {
                     "format": "date-time",
                     "type": "string"
                   },
                   "finishedReason": {
                     "description": "FinishedReason persists success/failure even when dependency conditions change.",
-                    "type": "string"
-                  },
-                  "reason": {
                     "type": "string"
                   }
                 },
@@ -3099,6 +2999,10 @@
               "provisioning": {
                 "properties": {
                   "claimName": {
+                    "type": "string"
+                  },
+                  "claimUID": {
+                    "description": "ClaimUID pins the allocation owner even if a same-name Claim is recreated.",
                     "type": "string"
                   },
                   "completedAt": {
@@ -3186,6 +3090,59 @@
                 },
                 "type": "object"
               },
+              "update": {
+                "description": "Update records an accepted restart or revision update until it converges.",
+                "properties": {
+                  "configuration": {
+                    "description": "AgentInstanceConfiguration identifies an immutable configuration snapshot.",
+                    "properties": {
+                      "poolName": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "type": "string"
+                      },
+                      "templateName": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "poolName",
+                      "revision",
+                      "templateName"
+                    ],
+                    "type": "object"
+                  },
+                  "phase": {
+                    "enum": [
+                      "Stopping",
+                      "Starting"
+                    ],
+                    "type": "string"
+                  },
+                  "restartToken": {
+                    "type": "string"
+                  },
+                  "startedAt": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "configuration",
+                  "phase",
+                  "startedAt"
+                ],
+                "type": "object"
+              },
+              "volumeClaimUIDs": {
+                "additionalProperties": {
+                  "description": "UID is a type that holds unique ID values, including UUIDs.  Because we\ndon't ONLY use UUIDs, this is an alias to string.  Being a type captures\nintent and helps make sure that UIDs and names do not get conflated.",
+                  "type": "string"
+                },
+                "description": "VolumeClaimUIDs pins persistent volume identities independently of Pod recreation.",
+                "type": "object"
+              },
               "volumeClaims": {
                 "additionalProperties": {
                   "type": "string"
@@ -3200,13 +3157,6 @@
                     "type": "string"
                   },
                   "uid": {
-                    "description": "UID is a type that holds unique ID values, including UUIDs.  Because we\ndon't ONLY use UUIDs, this is an alias to string.  Being a type captures\nintent and helps make sure that UIDs and names do not get conflated.",
-                    "type": "string"
-                  },
-                  "workspaceName": {
-                    "type": "string"
-                  },
-                  "workspaceUID": {
                     "description": "UID is a type that holds unique ID values, including UUIDs.  Because we\ndon't ONLY use UUIDs, this is an alias to string.  Being a type captures\nintent and helps make sure that UIDs and names do not get conflated.",
                     "type": "string"
                   }
@@ -3299,6 +3249,22 @@
         ],
         "type": "object"
       },
+      "CapabilityDiscovery": {
+        "additionalProperties": false,
+        "properties": {
+          "metadata": {
+            "$ref": "#/components/schemas/DiscoveryMetadata"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DiscoveryStatus"
+          }
+        },
+        "required": [
+          "metadata",
+          "status"
+        ],
+        "type": "object"
+      },
       "Cluster": {
         "additionalProperties": false,
         "properties": {
@@ -3319,1264 +3285,6 @@
           "id",
           "name",
           "connectionState"
-        ],
-        "type": "object"
-      },
-      "ClusterCapabilities": {
-        "description": "ClusterCapabilities is the cluster-scoped discovery report named cluster.\nSpec contains administrator input; status contains controller-owned observations.",
-        "properties": {
-          "apiVersion": {
-            "description": "APIVersion defines the versioned schema of this representation of an object.\nServers should convert recognized schemas to the latest internal value, and\nmay reject unrecognized values.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
-            "type": "string"
-          },
-          "kind": {
-            "description": "Kind is a string value representing the REST resource this object represents.\nServers may infer this from the endpoint the client submits requests to.\nCannot be updated.\nIn CamelCase.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
-            "type": "string"
-          },
-          "metadata": {
-            "type": "object"
-          },
-          "spec": {
-            "description": "Spec supplies optional classification overrides for existing native classes.",
-            "properties": {
-              "runtimeMappings": {
-                "description": "RuntimeMappings apply only to the named classes. Missing classes are not invented.",
-                "items": {
-                  "description": "RuntimeMapping classifies one existing RuntimeClass. Administrator declarations\ndo not verify the handler, alter scheduling or bypass native reference checks.",
-                  "properties": {
-                    "category": {
-                      "enum": [
-                        "Container",
-                        "UserSpaceKernel",
-                        "VirtualMachine",
-                        "WebAssembly",
-                        "Unknown"
-                      ],
-                      "type": "string"
-                    },
-                    "family": {
-                      "maxLength": 128,
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "imageContract": {
-                      "enum": [
-                        "LinuxOCI",
-                        "WasmWASI",
-                        "Unknown"
-                      ],
-                      "type": "string"
-                    },
-                    "runtimeClassName": {
-                      "minLength": 1,
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "category",
-                    "family",
-                    "imageContract",
-                    "runtimeClassName"
-                  ],
-                  "type": "object",
-                  "x-kubernetes-validations": [
-                    {
-                      "message": "Known WebAssembly contracts require WasmWASI; known non-WebAssembly contracts require LinuxOCI",
-                      "rule": "self.category == 'Unknown' || self.imageContract == 'Unknown' || ((self.category == 'WebAssembly') == (self.imageContract == 'WasmWASI'))"
-                    }
-                  ]
-                },
-                "maxItems": 64,
-                "type": "array",
-                "x-kubernetes-list-map-keys": [
-                  "runtimeClassName"
-                ],
-                "x-kubernetes-list-type": "map"
-              },
-              "storageMappings": {
-                "description": "StorageMappings classifies named StorageClasses without changing their\nprovisioning behavior or proving that a volume can be mounted.",
-                "items": {
-                  "properties": {
-                    "storageClassName": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "type": {
-                      "description": "Type declares the intended Kubernetes volume interface for this class.\nIt does not change PVC volumeMode or native driver support.",
-                      "enum": [
-                        "Filesystem",
-                        "Block",
-                        "Unknown"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "storageClassName",
-                    "type"
-                  ],
-                  "type": "object"
-                },
-                "maxItems": 64,
-                "type": "array",
-                "x-kubernetes-list-map-keys": [
-                  "storageClassName"
-                ],
-                "x-kubernetes-list-type": "map"
-              }
-            },
-            "type": "object"
-          },
-          "status": {
-            "description": "Status publishes capability summaries, native inventories and discovery freshness.",
-            "properties": {
-              "capabilities": {
-                "description": "Capabilities is the entry point for reading user-facing configuration families.\nIt is derived from the inventories below; consult the corresponding section\ncondition and lastSuccessAt before relying on its evidence.",
-                "items": {
-                  "description": "CapabilityObservation groups configuration evidence into user-facing concepts.\nObserved means at least one reference has positive configuration evidence.\nIt does not attest execution, storage I/O or traffic enforcement.",
-                  "properties": {
-                    "category": {
-                      "enum": [
-                        "Isolation",
-                        "Storage",
-                        "Networking"
-                      ],
-                      "type": "string"
-                    },
-                    "description": {
-                      "description": "Description explains the capability and limits of its configuration evidence.",
-                      "type": "string"
-                    },
-                    "displayName": {
-                      "description": "DisplayName is the human-readable capability label.",
-                      "type": "string"
-                    },
-                    "name": {
-                      "description": "Name is the capability identifier used for programmatic selection.",
-                      "type": "string"
-                    },
-                    "resources": {
-                      "description": "Resources identifies native choices and retains each choice's uncertainty.",
-                      "items": {
-                        "description": "CapabilityReference links a user-facing capability to its native evidence.",
-                        "properties": {
-                          "kind": {
-                            "type": "string"
-                          },
-                          "name": {
-                            "type": "string"
-                          },
-                          "namespace": {
-                            "description": "Namespace is empty for cluster-scoped resources.",
-                            "type": "string"
-                          },
-                          "reason": {
-                            "type": "string"
-                          },
-                          "source": {
-                            "enum": [
-                              "NativeAPI",
-                              "BuiltInCatalog",
-                              "AdministratorDeclared",
-                              "RuntimeClassDeclared",
-                              "InstallerMetadata"
-                            ],
-                            "type": "string"
-                          },
-                          "status": {
-                            "enum": [
-                              "Observed",
-                              "Unknown",
-                              "Unsupported"
-                            ],
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "kind",
-                          "name",
-                          "namespace",
-                          "status"
-                        ],
-                        "type": "object"
-                      },
-                      "type": "array",
-                      "x-kubernetes-list-map-keys": [
-                        "kind",
-                        "namespace",
-                        "name"
-                      ],
-                      "x-kubernetes-list-type": "map"
-                    },
-                    "status": {
-                      "description": "Status is Observed when at least one resource has positive configuration\nevidence. Unknown does not mean the capability is unavailable.",
-                      "enum": [
-                        "Observed",
-                        "Unknown"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "category",
-                    "description",
-                    "displayName",
-                    "name",
-                    "status"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-kubernetes-list-map-keys": [
-                  "name"
-                ],
-                "x-kubernetes-list-type": "map"
-              },
-              "catalogRevision": {
-                "description": "CatalogRevision identifies the embedded classification rules.",
-                "type": "string"
-              },
-              "conditions": {
-                "description": "Conditions reports whether each discovery section read its inputs successfully.\nA successful scan does not establish that the discovered capability works.",
-                "items": {
-                  "description": "Condition contains details for one aspect of the current state of this API Resource.",
-                  "properties": {
-                    "lastTransitionTime": {
-                      "description": "lastTransitionTime is the last time the condition transitioned from one status to another.\nThis should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.",
-                      "format": "date-time",
-                      "type": "string"
-                    },
-                    "message": {
-                      "description": "message is a human readable message indicating details about the transition.\nThis may be an empty string.",
-                      "maxLength": 32768,
-                      "type": "string"
-                    },
-                    "observedGeneration": {
-                      "description": "observedGeneration represents the .metadata.generation that the condition was set based upon.\nFor instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date\nwith respect to the current state of the instance.",
-                      "format": "int64",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "reason": {
-                      "description": "reason contains a programmatic identifier indicating the reason for the condition's last transition.\nProducers of specific condition types may define expected values and meanings for this field,\nand whether the values are considered a guaranteed API.\nThe value should be a CamelCase string.\nThis field may not be empty.",
-                      "maxLength": 1024,
-                      "minLength": 1,
-                      "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
-                      "type": "string"
-                    },
-                    "status": {
-                      "description": "status of the condition, one of True, False, Unknown.",
-                      "enum": [
-                        "True",
-                        "False",
-                        "Unknown"
-                      ],
-                      "type": "string"
-                    },
-                    "type": {
-                      "description": "type of condition in CamelCase or in foo.example.com/CamelCase.",
-                      "maxLength": 316,
-                      "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "lastTransitionTime",
-                    "message",
-                    "reason",
-                    "status",
-                    "type"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-kubernetes-list-map-keys": [
-                  "type"
-                ],
-                "x-kubernetes-list-type": "map"
-              },
-              "csiDriverDetails": {
-                "description": "CSIDriverDetails retains native driver declarations and node registration counts.",
-                "items": {
-                  "description": "CSIDriverObservation reports native driver behavior and node registration.\nRegistration is not proof of current driver health, I/O or optional CSI RPCs.",
-                  "properties": {
-                    "attachRequired": {
-                      "type": "boolean"
-                    },
-                    "declared": {
-                      "description": "Declared distinguishes a CSIDriver object from node-only registration.",
-                      "type": "boolean"
-                    },
-                    "fsGroupPolicy": {
-                      "description": "FSGroupPolicy specifies if a CSI Driver supports modifying\nvolume ownership and permissions of the volume to be mounted.\nMore modes may be added in the future.",
-                      "type": "string"
-                    },
-                    "name": {
-                      "type": "string"
-                    },
-                    "registeredNodes": {
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "topologyKeys": {
-                      "description": "TopologyKeys contains key names, without publishing driver-specific node IDs.",
-                      "items": {
-                        "type": "string"
-                      },
-                      "type": "array",
-                      "x-kubernetes-list-type": "set"
-                    },
-                    "volumeLifecycleModes": {
-                      "items": {
-                        "description": "VolumeLifecycleMode is an enumeration of possible usage modes for a volume\nprovided by a CSI driver. More modes may be added in the future.",
-                        "type": "string"
-                      },
-                      "type": "array",
-                      "x-kubernetes-list-type": "set"
-                    }
-                  },
-                  "required": [
-                    "name",
-                    "registeredNodes"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-kubernetes-list-map-keys": [
-                  "name"
-                ],
-                "x-kubernetes-list-type": "map"
-              },
-              "csiDrivers": {
-                "description": "CSIDrivers contains driver names declared by CSIDriver or registered by CSINode.",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array",
-                "x-kubernetes-list-type": "set"
-              },
-              "defaultRuntime": {
-                "description": "DefaultRuntime describes the node default without inferring its executor.",
-                "properties": {
-                  "category": {
-                    "type": "string"
-                  },
-                  "eligibleNodes": {
-                    "format": "int32",
-                    "type": "integer"
-                  },
-                  "family": {
-                    "type": "string"
-                  },
-                  "features": {
-                    "description": "Features counts node reports across the same scheduling candidates.",
-                    "properties": {
-                      "recursiveReadOnlyMounts": {
-                        "description": "RuntimeFeatureObservation retains coverage instead of implying uniform support.\nReported false may include unavailable CRI feature introspection.",
-                        "properties": {
-                          "reportedSupportedNodes": {
-                            "format": "int32",
-                            "minimum": 0,
-                            "type": "integer"
-                          },
-                          "reportedUnsupportedNodes": {
-                            "format": "int32",
-                            "minimum": 0,
-                            "type": "integer"
-                          },
-                          "unknownNodes": {
-                            "format": "int32",
-                            "minimum": 0,
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "reportedSupportedNodes",
-                          "reportedUnsupportedNodes",
-                          "unknownNodes"
-                        ],
-                        "type": "object"
-                      },
-                      "userNamespaces": {
-                        "description": "RuntimeFeatureObservation retains coverage instead of implying uniform support.\nReported false may include unavailable CRI feature introspection.",
-                        "properties": {
-                          "reportedSupportedNodes": {
-                            "format": "int32",
-                            "minimum": 0,
-                            "type": "integer"
-                          },
-                          "reportedUnsupportedNodes": {
-                            "format": "int32",
-                            "minimum": 0,
-                            "type": "integer"
-                          },
-                          "unknownNodes": {
-                            "format": "int32",
-                            "minimum": 0,
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "reportedSupportedNodes",
-                          "reportedUnsupportedNodes",
-                          "unknownNodes"
-                        ],
-                        "type": "object"
-                      }
-                    },
-                    "required": [
-                      "recursiveReadOnlyMounts",
-                      "userNamespaces"
-                    ],
-                    "type": "object"
-                  },
-                  "handler": {
-                    "type": "string"
-                  },
-                  "handlerEvidence": {
-                    "description": "HandlerEvidence covers the existing scheduling candidates, not Pod startup.\nMissing node inventory is unknown rather than evidence of no support.",
-                    "properties": {
-                      "missingFromReportedInventoryNodes": {
-                        "format": "int32",
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "noInventoryNodes": {
-                        "format": "int32",
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "reportedNodes": {
-                        "format": "int32",
-                        "minimum": 0,
-                        "type": "integer"
-                      }
-                    },
-                    "required": [
-                      "missingFromReportedInventoryNodes",
-                      "noInventoryNodes",
-                      "reportedNodes"
-                    ],
-                    "type": "object"
-                  },
-                  "imageContract": {
-                    "type": "string"
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "overhead": {
-                    "additionalProperties": {
-                      "anyOf": [
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "string"
-                        }
-                      ],
-                      "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
-                      "x-kubernetes-int-or-string": true
-                    },
-                    "description": "Overhead is the RuntimeClass fixed Pod overhead, not measured consumption.",
-                    "type": "object"
-                  },
-                  "reason": {
-                    "type": "string"
-                  },
-                  "rule": {
-                    "description": "Rule identifies the built-in rule or administrator mapping.",
-                    "type": "string"
-                  },
-                  "scheduling": {
-                    "description": "Scheduling specifies the scheduling constraints for nodes supporting a\nRuntimeClass.",
-                    "properties": {
-                      "nodeSelector": {
-                        "additionalProperties": {
-                          "type": "string"
-                        },
-                        "description": "nodeSelector lists labels that must be present on nodes that support this\nRuntimeClass. Pods using this RuntimeClass can only be scheduled to a\nnode matched by this selector. The RuntimeClass nodeSelector is merged\nwith a pod's existing nodeSelector. Any conflicts will cause the pod to\nbe rejected in admission.",
-                        "type": "object",
-                        "x-kubernetes-map-type": "atomic"
-                      },
-                      "tolerations": {
-                        "description": "tolerations are appended (excluding duplicates) to pods running with this\nRuntimeClass during admission, effectively unioning the set of nodes\ntolerated by the pod and the RuntimeClass.",
-                        "items": {
-                          "description": "The pod this Toleration is attached to tolerates any taint that matches\nthe triple \u003ckey,value,effect\u003e using the matching operator \u003coperator\u003e.",
-                          "properties": {
-                            "effect": {
-                              "description": "Effect indicates the taint effect to match. Empty means match all taint effects.\nWhen specified, allowed values are NoSchedule, PreferNoSchedule and NoExecute.",
-                              "type": "string"
-                            },
-                            "key": {
-                              "description": "Key is the taint key that the toleration applies to. Empty means match all taint keys.\nIf the key is empty, operator must be Exists; this combination means to match all values and all keys.",
-                              "type": "string"
-                            },
-                            "operator": {
-                              "description": "Operator represents a key's relationship to the value.\nValid operators are Exists, Equal, Lt, and Gt. Defaults to Equal.\nExists is equivalent to wildcard for value, so that a pod can\ntolerate all taints of a particular category.\nLt and Gt perform numeric comparisons (requires feature gate TaintTolerationComparisonOperators).",
-                              "type": "string"
-                            },
-                            "tolerationSeconds": {
-                              "description": "TolerationSeconds represents the period of time the toleration (which must be\nof effect NoExecute, otherwise this field is ignored) tolerates the taint. By default,\nit is not set, which means tolerate the taint forever (do not evict). Zero and\nnegative values will be treated as 0 (evict immediately) by the system.",
-                              "format": "int64",
-                              "type": "integer"
-                            },
-                            "value": {
-                              "description": "Value is the taint value the toleration matches to.\nIf the operator is Exists, the value should be empty, otherwise just a regular string.",
-                              "type": "string"
-                            }
-                          },
-                          "type": "object"
-                        },
-                        "type": "array",
-                        "x-kubernetes-list-type": "atomic"
-                      }
-                    },
-                    "type": "object"
-                  },
-                  "source": {
-                    "description": "Source identifies classification evidence, not a successful runtime probe.",
-                    "enum": [
-                      "NativeAPI",
-                      "BuiltInCatalog",
-                      "AdministratorDeclared",
-                      "RuntimeClassDeclared",
-                      "InstallerMetadata"
-                    ],
-                    "type": "string"
-                  },
-                  "status": {
-                    "enum": [
-                      "Observed",
-                      "Unknown"
-                    ],
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "category",
-                  "eligibleNodes",
-                  "family",
-                  "imageContract",
-                  "name",
-                  "status"
-                ],
-                "type": "object"
-              },
-              "extendedResources": {
-                "description": "ExtendedResources inventories node-advertised resources such as GPUs, with\nRuntimeDiscoveryReady freshness. Totals are not current free capacity and\ndo not establish compatibility with a selected RuntimeClass.",
-                "items": {
-                  "description": "NodeResourceObservation aggregates a native extended resource across non-terminating\nnodes. Resource names are retained without inferring device type or runtime support.",
-                  "properties": {
-                    "allocatable": {
-                      "anyOf": [
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "string"
-                        }
-                      ],
-                      "description": "Allocatable sums reported allocatable, including allocated resources and reports\nfrom unready or unschedulable nodes. It is not current free capacity.\nMissing values contribute zero; capacity is not used as a fallback.",
-                      "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
-                      "x-kubernetes-int-or-string": true
-                    },
-                    "capacity": {
-                      "anyOf": [
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "string"
-                        }
-                      ],
-                      "description": "Capacity sums reported capacity; missing values contribute zero.",
-                      "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
-                      "x-kubernetes-int-or-string": true
-                    },
-                    "name": {
-                      "description": "ResourceName is the name identifying various resources in a ResourceList.",
-                      "type": "string"
-                    },
-                    "nodes": {
-                      "description": "Nodes counts reports in capacity or allocatable, including zero quantities.",
-                      "format": "int32",
-                      "minimum": 0,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "allocatable",
-                    "capacity",
-                    "name",
-                    "nodes"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-kubernetes-list-map-keys": [
-                  "name"
-                ],
-                "x-kubernetes-list-type": "map"
-              },
-              "networkPolicy": {
-                "description": "NetworkPolicy reports recognized provider configuration, not tested traffic enforcement.",
-                "properties": {
-                  "enforcementVerified": {
-                    "description": "EnforcementVerified remains false; discovery does not run traffic probes.",
-                    "type": "boolean"
-                  },
-                  "providers": {
-                    "items": {
-                      "properties": {
-                        "name": {
-                          "type": "string"
-                        },
-                        "namespace": {
-                          "type": "string"
-                        },
-                        "provider": {
-                          "type": "string"
-                        },
-                        "reason": {
-                          "type": "string"
-                        },
-                        "rule": {
-                          "type": "string"
-                        },
-                        "source": {
-                          "description": "Source and Rule identify a versioned configuration signature.",
-                          "type": "string"
-                        },
-                        "status": {
-                          "description": "Supported means observed ready configuration, not tested packet enforcement.",
-                          "enum": [
-                            "Supported",
-                            "Unsupported",
-                            "Unknown"
-                          ],
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "name",
-                        "namespace",
-                        "provider",
-                        "status"
-                      ],
-                      "type": "object"
-                    },
-                    "type": "array",
-                    "x-kubernetes-list-map-keys": [
-                      "namespace",
-                      "name"
-                    ],
-                    "x-kubernetes-list-type": "map"
-                  },
-                  "reason": {
-                    "type": "string"
-                  },
-                  "status": {
-                    "enum": [
-                      "Supported",
-                      "Unsupported",
-                      "Unknown"
-                    ],
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "enforcementVerified",
-                  "reason",
-                  "status"
-                ],
-                "type": "object"
-              },
-              "nodeRuntimes": {
-                "description": "NodeRuntimes lists reported CRI implementations and versions, not isolation types.",
-                "items": {
-                  "description": "NodeRuntimeObservation reports kubelet CRI versions without inferring executors.",
-                  "properties": {
-                    "implementation": {
-                      "type": "string"
-                    },
-                    "nodes": {
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "version": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "implementation",
-                    "nodes",
-                    "version"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-kubernetes-list-map-keys": [
-                  "implementation",
-                  "version"
-                ],
-                "x-kubernetes-list-type": "map"
-              },
-              "observedAt": {
-                "description": "ObservedAt is the completion time of the last scan attempt, including failures.",
-                "format": "date-time",
-                "type": "string"
-              },
-              "observedGeneration": {
-                "description": "ObservedGeneration identifies the spec generation processed by discovery.",
-                "format": "int64",
-                "type": "integer"
-              },
-              "platforms": {
-                "description": "Platforms groups node-reported OS/CPU architecture, with RuntimeDiscoveryReady\nfreshness. It does not establish scheduling eligibility or image compatibility.",
-                "items": {
-                  "description": "NodePlatformObservation groups non-terminating nodes by their reported platform.\nCounts include unready and unschedulable nodes, without asserting image compatibility.",
-                  "properties": {
-                    "architecture": {
-                      "description": "Architecture is status.nodeInfo.architecture; empty means unreported.",
-                      "type": "string"
-                    },
-                    "nodes": {
-                      "format": "int32",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "os": {
-                      "description": "OS is status.nodeInfo.operatingSystem; empty means unreported.",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "architecture",
-                    "nodes",
-                    "os"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-kubernetes-list-map-keys": [
-                  "os",
-                  "architecture"
-                ],
-                "x-kubernetes-list-type": "map"
-              },
-              "runtimeHandlers": {
-                "description": "RuntimeHandlers includes node-reported configurations without inventing classes.",
-                "items": {
-                  "description": "NodeRuntimeHandlerObservation inventories reports from non-terminating nodes.\nA handler may have no RuntimeClass and therefore not be selectable by a Pod.",
-                  "properties": {
-                    "features": {
-                      "properties": {
-                        "recursiveReadOnlyMounts": {
-                          "description": "RuntimeFeatureObservation retains coverage instead of implying uniform support.\nReported false may include unavailable CRI feature introspection.",
-                          "properties": {
-                            "reportedSupportedNodes": {
-                              "format": "int32",
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "reportedUnsupportedNodes": {
-                              "format": "int32",
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "unknownNodes": {
-                              "format": "int32",
-                              "minimum": 0,
-                              "type": "integer"
-                            }
-                          },
-                          "required": [
-                            "reportedSupportedNodes",
-                            "reportedUnsupportedNodes",
-                            "unknownNodes"
-                          ],
-                          "type": "object"
-                        },
-                        "userNamespaces": {
-                          "description": "RuntimeFeatureObservation retains coverage instead of implying uniform support.\nReported false may include unavailable CRI feature introspection.",
-                          "properties": {
-                            "reportedSupportedNodes": {
-                              "format": "int32",
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "reportedUnsupportedNodes": {
-                              "format": "int32",
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "unknownNodes": {
-                              "format": "int32",
-                              "minimum": 0,
-                              "type": "integer"
-                            }
-                          },
-                          "required": [
-                            "reportedSupportedNodes",
-                            "reportedUnsupportedNodes",
-                            "unknownNodes"
-                          ],
-                          "type": "object"
-                        }
-                      },
-                      "required": [
-                        "recursiveReadOnlyMounts",
-                        "userNamespaces"
-                      ],
-                      "type": "object"
-                    },
-                    "name": {
-                      "description": "Name is empty for the default handler, whose executor remains unidentified.",
-                      "type": "string"
-                    },
-                    "reportedNodes": {
-                      "format": "int32",
-                      "minimum": 0,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "features",
-                    "name",
-                    "reportedNodes"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-kubernetes-list-map-keys": [
-                  "name"
-                ],
-                "x-kubernetes-list-type": "map"
-              },
-              "runtimes": {
-                "description": "Runtimes inventories selectable RuntimeClasses and their configuration evidence.",
-                "items": {
-                  "description": "RuntimeObservation is configuration evidence, not a successful runtime probe.",
-                  "properties": {
-                    "category": {
-                      "type": "string"
-                    },
-                    "eligibleNodes": {
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "family": {
-                      "type": "string"
-                    },
-                    "features": {
-                      "description": "Features counts node reports across the same scheduling candidates.",
-                      "properties": {
-                        "recursiveReadOnlyMounts": {
-                          "description": "RuntimeFeatureObservation retains coverage instead of implying uniform support.\nReported false may include unavailable CRI feature introspection.",
-                          "properties": {
-                            "reportedSupportedNodes": {
-                              "format": "int32",
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "reportedUnsupportedNodes": {
-                              "format": "int32",
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "unknownNodes": {
-                              "format": "int32",
-                              "minimum": 0,
-                              "type": "integer"
-                            }
-                          },
-                          "required": [
-                            "reportedSupportedNodes",
-                            "reportedUnsupportedNodes",
-                            "unknownNodes"
-                          ],
-                          "type": "object"
-                        },
-                        "userNamespaces": {
-                          "description": "RuntimeFeatureObservation retains coverage instead of implying uniform support.\nReported false may include unavailable CRI feature introspection.",
-                          "properties": {
-                            "reportedSupportedNodes": {
-                              "format": "int32",
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "reportedUnsupportedNodes": {
-                              "format": "int32",
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "unknownNodes": {
-                              "format": "int32",
-                              "minimum": 0,
-                              "type": "integer"
-                            }
-                          },
-                          "required": [
-                            "reportedSupportedNodes",
-                            "reportedUnsupportedNodes",
-                            "unknownNodes"
-                          ],
-                          "type": "object"
-                        }
-                      },
-                      "required": [
-                        "recursiveReadOnlyMounts",
-                        "userNamespaces"
-                      ],
-                      "type": "object"
-                    },
-                    "handler": {
-                      "type": "string"
-                    },
-                    "handlerEvidence": {
-                      "description": "HandlerEvidence covers the existing scheduling candidates, not Pod startup.\nMissing node inventory is unknown rather than evidence of no support.",
-                      "properties": {
-                        "missingFromReportedInventoryNodes": {
-                          "format": "int32",
-                          "minimum": 0,
-                          "type": "integer"
-                        },
-                        "noInventoryNodes": {
-                          "format": "int32",
-                          "minimum": 0,
-                          "type": "integer"
-                        },
-                        "reportedNodes": {
-                          "format": "int32",
-                          "minimum": 0,
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "missingFromReportedInventoryNodes",
-                        "noInventoryNodes",
-                        "reportedNodes"
-                      ],
-                      "type": "object"
-                    },
-                    "imageContract": {
-                      "type": "string"
-                    },
-                    "name": {
-                      "type": "string"
-                    },
-                    "overhead": {
-                      "additionalProperties": {
-                        "anyOf": [
-                          {
-                            "type": "integer"
-                          },
-                          {
-                            "type": "string"
-                          }
-                        ],
-                        "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
-                        "x-kubernetes-int-or-string": true
-                      },
-                      "description": "Overhead is the RuntimeClass fixed Pod overhead, not measured consumption.",
-                      "type": "object"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "rule": {
-                      "description": "Rule identifies the built-in rule or administrator mapping.",
-                      "type": "string"
-                    },
-                    "scheduling": {
-                      "description": "Scheduling specifies the scheduling constraints for nodes supporting a\nRuntimeClass.",
-                      "properties": {
-                        "nodeSelector": {
-                          "additionalProperties": {
-                            "type": "string"
-                          },
-                          "description": "nodeSelector lists labels that must be present on nodes that support this\nRuntimeClass. Pods using this RuntimeClass can only be scheduled to a\nnode matched by this selector. The RuntimeClass nodeSelector is merged\nwith a pod's existing nodeSelector. Any conflicts will cause the pod to\nbe rejected in admission.",
-                          "type": "object",
-                          "x-kubernetes-map-type": "atomic"
-                        },
-                        "tolerations": {
-                          "description": "tolerations are appended (excluding duplicates) to pods running with this\nRuntimeClass during admission, effectively unioning the set of nodes\ntolerated by the pod and the RuntimeClass.",
-                          "items": {
-                            "description": "The pod this Toleration is attached to tolerates any taint that matches\nthe triple \u003ckey,value,effect\u003e using the matching operator \u003coperator\u003e.",
-                            "properties": {
-                              "effect": {
-                                "description": "Effect indicates the taint effect to match. Empty means match all taint effects.\nWhen specified, allowed values are NoSchedule, PreferNoSchedule and NoExecute.",
-                                "type": "string"
-                              },
-                              "key": {
-                                "description": "Key is the taint key that the toleration applies to. Empty means match all taint keys.\nIf the key is empty, operator must be Exists; this combination means to match all values and all keys.",
-                                "type": "string"
-                              },
-                              "operator": {
-                                "description": "Operator represents a key's relationship to the value.\nValid operators are Exists, Equal, Lt, and Gt. Defaults to Equal.\nExists is equivalent to wildcard for value, so that a pod can\ntolerate all taints of a particular category.\nLt and Gt perform numeric comparisons (requires feature gate TaintTolerationComparisonOperators).",
-                                "type": "string"
-                              },
-                              "tolerationSeconds": {
-                                "description": "TolerationSeconds represents the period of time the toleration (which must be\nof effect NoExecute, otherwise this field is ignored) tolerates the taint. By default,\nit is not set, which means tolerate the taint forever (do not evict). Zero and\nnegative values will be treated as 0 (evict immediately) by the system.",
-                                "format": "int64",
-                                "type": "integer"
-                              },
-                              "value": {
-                                "description": "Value is the taint value the toleration matches to.\nIf the operator is Exists, the value should be empty, otherwise just a regular string.",
-                                "type": "string"
-                              }
-                            },
-                            "type": "object"
-                          },
-                          "type": "array",
-                          "x-kubernetes-list-type": "atomic"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "source": {
-                      "description": "Source identifies classification evidence, not a successful runtime probe.",
-                      "enum": [
-                        "NativeAPI",
-                        "BuiltInCatalog",
-                        "AdministratorDeclared",
-                        "RuntimeClassDeclared",
-                        "InstallerMetadata"
-                      ],
-                      "type": "string"
-                    },
-                    "status": {
-                      "enum": [
-                        "Observed",
-                        "Unknown"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "category",
-                    "eligibleNodes",
-                    "family",
-                    "imageContract",
-                    "name",
-                    "status"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-kubernetes-list-map-keys": [
-                  "name"
-                ],
-                "x-kubernetes-list-type": "map"
-              },
-              "sections": {
-                "description": "Sections records successful and attempted API audits independently per domain.",
-                "items": {
-                  "properties": {
-                    "lastAttemptAt": {
-                      "description": "LastAttemptAt records a direct API audit, including failures.",
-                      "format": "date-time",
-                      "type": "string"
-                    },
-                    "lastSuccessAt": {
-                      "description": "LastSuccessAt advances only after a successful direct API audit. Reading\ninformer cache or refreshing another section cannot renew this evidence.",
-                      "format": "date-time",
-                      "type": "string"
-                    },
-                    "name": {
-                      "description": "Name is the corresponding discovery condition type.",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "name"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-kubernetes-list-map-keys": [
-                  "name"
-                ],
-                "x-kubernetes-list-type": "map"
-              },
-              "storageClasses": {
-                "description": "StorageClasses inventories provisioning choices and their classification evidence.\nUnknown evidence is not a negative storage availability result.",
-                "items": {
-                  "properties": {
-                    "allowVolumeExpansion": {
-                      "description": "AllowVolumeExpansion is StorageClass intent, not a successful resize test.",
-                      "type": "boolean"
-                    },
-                    "allowedTopologies": {
-                      "items": {
-                        "description": "A topology selector term represents the result of label queries.\nA null or empty topology selector term matches no objects.\nThe requirements of them are ANDed.\nIt provides a subset of functionality as NodeSelectorTerm.\nThis is an alpha feature and may change in the future.",
-                        "properties": {
-                          "matchLabelExpressions": {
-                            "description": "A list of topology selector requirements by labels.",
-                            "items": {
-                              "description": "A topology selector requirement is a selector that matches given label.\nThis is an alpha feature and may change in the future.",
-                              "properties": {
-                                "key": {
-                                  "description": "The label key that the selector applies to.",
-                                  "type": "string"
-                                },
-                                "values": {
-                                  "description": "An array of string values. One value must match the label to be selected.\nEach entry in Values is ORed.",
-                                  "items": {
-                                    "type": "string"
-                                  },
-                                  "type": "array",
-                                  "x-kubernetes-list-type": "atomic"
-                                }
-                              },
-                              "required": [
-                                "key",
-                                "values"
-                              ],
-                              "type": "object"
-                            },
-                            "type": "array",
-                            "x-kubernetes-list-type": "atomic"
-                          }
-                        },
-                        "type": "object",
-                        "x-kubernetes-map-type": "atomic"
-                      },
-                      "type": "array"
-                    },
-                    "csiDriver": {
-                      "description": "CSIDriver identifies the node driver, which may differ from an aggregate\nprovisioner. Empty for non-CSI or unrecognized driver selection.",
-                      "type": "string"
-                    },
-                    "default": {
-                      "type": "boolean"
-                    },
-                    "driverDeclared": {
-                      "description": "DriverDeclared reports a CSIDriver object; it is not node registration.",
-                      "type": "boolean"
-                    },
-                    "driverRegistered": {
-                      "description": "DriverRegistered requires a non-terminating CSINode registration.",
-                      "type": "boolean"
-                    },
-                    "name": {
-                      "type": "string"
-                    },
-                    "provisioner": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "rule": {
-                      "type": "string"
-                    },
-                    "source": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "description": "Status reports native driver registration or recognized non-CSI configuration,\nindependently of Type. Observed does not establish driver health or volume I/O.",
-                      "enum": [
-                        "Observed",
-                        "Unknown"
-                      ],
-                      "type": "string"
-                    },
-                    "type": {
-                      "description": "Type classifies a known Kubernetes volume interface, not its backing store.\nCatalog entries and CSI filesystem parameters describe directory mounts;\nthe same class may also support raw Block volumes. Actual use follows the\nPVC's volumeMode. Unknown type can coexist with Observed registration.",
-                      "enum": [
-                        "Filesystem",
-                        "Block",
-                        "Unknown"
-                      ],
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "default",
-                    "driverRegistered",
-                    "name",
-                    "provisioner",
-                    "source",
-                    "status",
-                    "type"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-kubernetes-list-map-keys": [
-                  "name"
-                ],
-                "x-kubernetes-list-type": "map"
-              }
-            },
-            "type": "object"
-          }
-        },
-        "type": "object",
-        "x-kubernetes-validations": [
-          {
-            "message": "ClusterCapabilities must be named cluster",
-            "rule": "self.metadata.name == 'cluster'"
-          }
-        ]
-      },
-      "ClusterCapabilitiesCreate": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "spec": {
-            "$ref": "#/components/schemas/ClusterCapabilities/properties/spec"
-          }
-        },
-        "required": [
-          "name",
-          "spec"
-        ],
-        "type": "object"
-      },
-      "ClusterCapabilitiesReplace": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "resourceVersion": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "spec": {
-            "$ref": "#/components/schemas/ClusterCapabilities/properties/spec"
-          }
-        },
-        "required": [
-          "resourceVersion",
-          "spec"
-        ],
-        "type": "object"
-      },
-      "ClusterCapabilitiesView": {
-        "properties": {
-          "membershipId": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "resource": {
-            "$ref": "#/components/schemas/ClusterCapabilities"
-          },
-          "role": {
-            "enum": [
-              "Owner",
-              "Member"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "resource"
         ],
         "type": "object"
       },
@@ -4633,6 +3341,90 @@
         "required": [
           "username",
           "password"
+        ],
+        "type": "object"
+      },
+      "DiscoveryCondition": {
+        "additionalProperties": false,
+        "properties": {
+          "lastTransitionTime": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "observedGeneration": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "status",
+          "lastTransitionTime",
+          "reason",
+          "message"
+        ],
+        "type": "object"
+      },
+      "DiscoveryFacts": {
+        "additionalProperties": false,
+        "properties": {
+          "runtimeClasses": {
+            "items": {
+              "$ref": "#/components/schemas/RuntimeClass"
+            },
+            "type": "array"
+          },
+          "storageClasses": {
+            "items": {
+              "$ref": "#/components/schemas/StorageClass"
+            },
+            "type": "array"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "DiscoveryMetadata": {
+        "additionalProperties": false,
+        "properties": {
+          "generation": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "generation"
+        ],
+        "type": "object"
+      },
+      "DiscoveryStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/DiscoveryCondition"
+            },
+            "type": "array"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/DiscoveryFacts"
+          }
+        },
+        "required": [
+          "facts"
         ],
         "type": "object"
       },
@@ -5021,6 +3813,25 @@
         ],
         "type": "object"
       },
+      "RuntimeClass": {
+        "additionalProperties": false,
+        "properties": {
+          "handler": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reportedNodes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "handler"
+        ],
+        "type": "object"
+      },
       "SecretCreate": {
         "additionalProperties": false,
         "properties": {
@@ -5046,6 +3857,25 @@
         "required": [
           "name",
           "data"
+        ],
+        "type": "object"
+      },
+      "StorageClass": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "provisioner": {
+            "type": "string"
+          },
+          "registeredNodes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "provisioner"
         ],
         "type": "object"
       },
@@ -7457,7 +6287,7 @@
                   "properties": {
                     "items": {
                       "items": {
-                        "$ref": "#/components/schemas/ClusterCapabilities"
+                        "$ref": "#/components/schemas/CapabilityDiscovery"
                       },
                       "type": "array"
                     }
@@ -7482,7 +6312,7 @@
             "description": "API error"
           }
         },
-        "summary": "Read native capability inventory"
+        "summary": "Read kubecan class inventory and conditions (administrator)"
       }
     },
     "/clusters/{clusterId}/connector-enrollments": {

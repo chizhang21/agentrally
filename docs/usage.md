@@ -6,8 +6,8 @@ paused, resumed or replaced without changing the Instance identity. Applications
 own conversations and business protocols. AgentRally imposes no mandatory chat API.
 
 Choose a configured cluster and AgentGroup. The Group supplies its namespace,
-quota and policies. The backend uses `status.namespace`, verifies the Group owner
-reference or the persistent Group's pinned `status.namespaceUID`, and checks membership.
+quota and policies. The backend uses `status.namespace`, checks the namespace identity through
+the Connector and verifies Group membership.
 
 ## Define, then instantiate
 
@@ -33,17 +33,16 @@ Create normally starts the instance. **Create without starting** saves it with
 **Resume** for a paused execution. There is no operating-mode dropdown in either
 configuration editor. Editing an existing Instance preserves its running intent.
 Status distinguishes not started, starting, running, suspending, suspended,
-resuming, not ready and expired. A requested change is not controller completion.
+resuming and not ready. A requested change is not controller completion.
 
-Use **More actions → Restart** to replace execution while keeping its accepted
+Use **More actions → Restart** to replace the Pod while keeping its accepted
 template revision. **Upgrade template** appears when a newer published revision
 is available; it explicitly submits that revision and a new restart token together.
-Persistent workspaces pin their initial revision and cannot currently be upgraded.
-Editing the image/environment happens in the template. Replacing execution can
-interrupt application work and replace execution-private PVCs.
+The Operator preserves the Sandbox and PVCs across a restart.
+Application processes restart and lose in-memory state.
 
 The forms preserve native settings they do not expose: probes, envFrom, security,
-resource extensions, PVC snapshot sources, lifecycle, provisioning, interaction
+resource extensions, PVC snapshot sources, provisioning, interaction
 and restartToken in their respective resource. Unchanged saves preserve omitted
 defaults and existing native fields. Saving configuration never resets operatingMode.
 
@@ -54,15 +53,11 @@ Definitions can provide a default private Workspace. Instances offer these choic
 | Choice | Native spec | Lifetime |
 | --- | --- | --- |
 | Use definition default | Instance omits workspace | Uses the accepted definition revision's default |
-| Private workspace | `workspace.volumeClaimTemplate` | Core creates a PVC per Sandbox, including warm execution |
+| Private workspace | `workspace.volumeClaimTemplate` | Core creates a PVC per Sandbox |
 | Existing PVC (retained) | `workspace.existingClaimRef.name` | External same-namespace PVC; Operator pins UID and never adopts/deletes it |
-| Retained workspace (preview) | `workspace.persistence` and `volumeClaimTemplate` | Operator creates a protected workspace record and PVC, retained independently of execution |
 
-Retained workspaces require **Allow retained workspaces** when creating the Group
-(`spec.persistentWorkspaces`). Select persistence when creating the Agent; its
-workspace settings then become immutable. Recovery and automatic cleanup are
-unavailable. `retentionSeconds`, including zero, does not start a cleanup countdown.
-Deletion can leave retained workspace records that block Group/template removal.
+For data that must survive Agent deletion, select an existing PVC.
+Protect the PVC and its namespace separately.
 
 Private storage fields include positive Kubernetes capacity (for example `10Gi`),
 StorageClass, access mode, mount path and read-only access. The allocated PVC comes from the Operator
@@ -72,11 +67,8 @@ must not be presented as the actual configuration of an older accepted revision.
 Custom SandboxTemplate mounts remain managed by that template.
 
 Suspend removes the Pod but retains the same Sandbox/volume; resume starts a new
-process. This does not preserve process RAM. Restart, expiry or deletion can
-remove execution-private PVCs. External PVC identity remains bound across execution
-changes; select retained storage for a resident agent that needs files/history to
-survive replacement, and configure the application's actual state directory there.
-A bound external reference is not a volume migration operation.
+process. Agent deletion removes its Sandbox and private PVC.
+The Operator pins an external PVC by UID and leaves it in place when the Agent is deleted.
 
 An external PVC must exist in the Group namespace and must not be owned by an
 execution. PVC creation and storage administration stay in Kubernetes/GitOps;
@@ -95,7 +87,7 @@ Injected names follow the installed Operator contract; see
 Under the template's **Prewarming** section, request warm capacity for stateless
 applications with a readiness check and no PVC workspace. HTTP and TCP readiness
 checks have structured editors; other existing checks remain preserved.
-**Edit group policy → Prewarming** sets the per-pool cap and optional total budget.
+**Edit group policy → Prewarming** sets the Group budget. The legacy maximum can further limit this budget.
 Warm Agents consume resources and may use credentials before assignment. The detail
 page separates requested, allocated and ready capacity; stale observations remain unknown.
 
@@ -108,10 +100,8 @@ remain Unknown. Accepted Definition revision and desired/applied execution revis
 are distinct values. Core's Service and optional HTTPRoute/OpenShiftRoute interaction
 URL expose the application; an accepted route does not prove connectivity or auth.
 
-`lifecycle.shutdownTime` is an absolute deadline, not an idle timer.
-`ttlSecondsAfterFinished` starts at confirmed execution completion. `Retain` retains
-the Instance and diagnostics after execution cleanup; it does not promise to retain
-a private PVC. Expiry is terminal until explicitly replaced with a valid deadline.
+For natural completion, check the `Finished` condition and `status.lifecycle.finishedAt`.
+
 Automatic idle suspension and business request-driven wake are not implemented.
 
 Delete referencing Instances before deleting their Definition; the Operator prevents
@@ -138,9 +128,10 @@ no sidebar entry. Invocation and Run history are not available in this installat
 they require the Connector invocation transport and Orchestrator Run APIs described
 in the [backlog](backlogs.md). No enabled invocation controls are shown prematurely.
 
-Capabilities shows structured RuntimeClass and StorageClass observations. Events
-shows latest discovery condition transitions with time/source/reason/message;
-this is a current snapshot, not a complete Kubernetes Event history.
+Administrators can open **Capabilities** to view RuntimeClass and StorageClass observations from kubecan v0.0.1.
+**Events** shows the latest transition of each discovery condition.
+If kubecan is absent, cluster management still works.
+A class observation alone does not verify workload execution or storage access.
 
 ## Accounts and access
 

@@ -146,7 +146,7 @@ func (c *DynamicClient) namespaceScope(ctx context.Context, group *unstructured.
 func (r resourceClient) scoped(ctx context.Context, method, name string, object *unstructured.Unstructured) (Request, error) {
 	req := Request{Method: method, Resource: r.resource, Namespace: r.ns, Name: name}
 	switch r.resource {
-	case "clustercapabilities", "connectorcapabilities":
+	case "capabilitydiscoveries", "connectorcapabilities":
 		if r.ns != "" || method != http.MethodGet {
 			return req, ErrUnsupported
 		}

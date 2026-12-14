@@ -14,7 +14,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -26,7 +25,7 @@ import (
 
 var groupGVR = schema.GroupVersionResource{Group: "arally.io", Version: "v1alpha1", Resource: "agentgroups"}
 var instanceGVR = schema.GroupVersionResource{Group: "arally.io", Version: "v1alpha1", Resource: "agentinstances"}
-var capabilitiesGVR = schema.GroupVersionResource{Group: "arally.io", Version: "v1alpha1", Resource: "clustercapabilities"}
+var capabilitiesGVR = schema.GroupVersionResource{Group: "kubecan.io", Version: "v1alpha1", Resource: "capabilitydiscoveries"}
 
 func (s *Server) cluster(w http.ResponseWriter, r *http.Request) *clusters.Cluster {
 	c := s.Clusters[r.PathValue("clusterId")]
@@ -38,32 +37,14 @@ func (s *Server) cluster(w http.ResponseWriter, r *http.Request) *clusters.Clust
 func (s *Server) listClusters(w http.ResponseWriter, r *http.Request) {
 	clients := s.Clusters.Sorted()
 	items := make([]api.Cluster, len(clients))
-	var wait sync.WaitGroup
 	for i, c := range clients {
-		if s.Connector != nil {
-			items[i] = c.Summary
-			if s.Connector.Online(c.Summary.ID) {
-				items[i].ConnectionState = "Online"
-			} else {
-				items[i].ConnectionState, items[i].Reason = "Unavailable", "Operator Connector is offline"
-			}
-			continue
-		}
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
-			items[i] = c.Summary
-			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-			defer cancel()
-			_, err := c.Client.Resource(capabilitiesGVR).List(ctx, metav1.ListOptions{Limit: 1})
+		items[i] = c.Summary
+		if s.Connector != nil && s.Connector.Online(c.Summary.ID) {
 			items[i].ConnectionState = "Online"
-			if err != nil {
-				items[i].ConnectionState = "Unavailable"
-				items[i].Reason = "Cluster API or ClusterCapabilities is unavailable"
-			}
-		}()
+		} else {
+			items[i].ConnectionState, items[i].Reason = "Unavailable", "Operator Connector is offline"
+		}
 	}
-	wait.Wait()
 	reply(w, 200, map[string]any{"items": items})
 }
 func listAll(ctx context.Context, resources dynamic.ResourceInterface) (*unstructured.UnstructuredList, error) {
@@ -80,18 +61,6 @@ func listAll(ctx context.Context, resources dynamic.ResourceInterface) (*unstruc
 			return out, nil
 		}
 	}
-}
-func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) {
-	c := s.cluster(w, r)
-	if c == nil {
-		return
-	}
-	out, err := listAll(r.Context(), c.Client.Resource(capabilitiesGVR))
-	if err != nil {
-		problem(w, err)
-		return
-	}
-	reply(w, 200, map[string]any{"items": out.Items})
 }
 func groupView(cluster string, obj *unstructured.Unstructured, role api.AgentGroupRole) map[string]any {
 	id := store.MembershipID(cluster, string(obj.GetUID()))

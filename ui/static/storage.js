@@ -220,22 +220,8 @@ function storageBody(view, { pvcs, preview = false, namespace, error } = {}) {
       ),
     );
     body += `<div class="storage-lifecycle">${details([
-      [
-        t("Suspend / resume"),
-        escape(
-          t("Keeps the same PVC; lifetime and cleanup policies still apply."),
-        ),
-      ],
-      [
-        t("Restart (replace execution)"),
-        escape(
-          t(
-            ["existing", "persistent"].includes(kind)
-              ? "Reuses the existing PVC and its data."
-              : "Creates a new private PVC. Data in the previous execution's PVC is not carried over.",
-          ),
-        ),
-      ],
+      [t("Suspend / resume"), escape(t("Keeps the same PVC."))],
+      [t("Restart"), escape(t("Reuses the existing PVC and its data."))],
       [
         t("Execution cleanup / Agent deletion"),
         escape(
@@ -244,7 +230,7 @@ function storageBody(view, { pvcs, preview = false, namespace, error } = {}) {
               ? "Workspace and data are retained. Recovery and automatic cleanup are unavailable."
               : kind === "existing"
                 ? "Existing PVC is retained and remains externally managed."
-                : "Private PVC is deleted with its execution. Expiry cleanup follows the lifecycle policy.",
+                : "Private PVC is deleted with its Sandbox.",
           ),
         ),
       ],
