@@ -1426,7 +1426,7 @@ async function navigate(path, replace = false) {
   else history.replaceState({}, "", path);
   route = parseRoute(location.href);
   for (const dialog of document.querySelectorAll("dialog[open]"))
-    dialog.close();
+    closeDialog(dialog);
   closeNavigation();
   $("account-menu").open = false;
   $("global-search-query").value = route.query.q || "";
@@ -1448,6 +1448,16 @@ async function navigate(path, replace = false) {
     return;
   }
   await refresh();
+}
+function closeDialog(dialog = $("dialog")) {
+  // The browser queues the close event. Remove credentials before hiding them.
+  if (dialog === $("dialog")) {
+    onSave = null;
+    settingsEditor = null;
+    $("fields").replaceChildren();
+    $("form-error").textContent = "";
+  }
+  dialog.close();
 }
 function modal(title, html, save, submitText = "Submit") {
   settingsEditor = null;
@@ -1507,6 +1517,7 @@ async function handle(action, name) {
   if (action === "refresh") return refresh();
   if (action === "enroll-connector") {
     const cluster = route.clusterId;
+    const epoch = navigationEpoch;
     return modal(
       "Enroll Connector",
       notice(
@@ -1519,6 +1530,7 @@ async function handle(action, name) {
           `/v1/clusters/${encodeURIComponent(cluster)}/connector-enrollments`,
           { method: "POST" },
         );
+        if (epoch !== navigationEpoch) return;
         const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
         const endpoint = result.endpoint?.startsWith("https://")
           ? quote(result.endpoint)
@@ -1555,6 +1567,7 @@ async function handle(action, name) {
     );
   }
   if (action === "issue-connector-token") {
+    const epoch = navigationEpoch;
     const path = `/v1/clusters/${encodeURIComponent(route.clusterId)}/connector-tokens`;
     return modal(
       "Issue connector token",
@@ -1564,6 +1577,7 @@ async function handle(action, name) {
           method: "POST",
           body: { name: form.name },
         });
+        if (epoch !== navigationEpoch) return;
         $("fields").innerHTML =
           notice(t("Copy this token now. It will not be shown again.")) +
           code(result.token);
@@ -2104,8 +2118,7 @@ $("resource-form").addEventListener("submit", async (event) => {
     const form = Object.fromEntries(new FormData(event.target));
     if (settingsEditor) Object.assign(form, settingsEditor.values);
     const close = await onSave(form);
-    if (submissionEpoch === navigationEpoch && close !== false)
-      $("dialog").close();
+    if (submissionEpoch === navigationEpoch && close !== false) closeDialog();
   } catch (error) {
     if (submissionEpoch === navigationEpoch)
       $("form-error").textContent = error.message;
@@ -2115,15 +2128,11 @@ $("resource-form").addEventListener("submit", async (event) => {
 });
 for (const id of ["cancel-dialog", "close-dialog"])
   $(id).addEventListener("click", () => {
-    if (!$("submit").disabled) $("dialog").close();
+    if (!$("submit").disabled) closeDialog();
   });
 $("dialog").addEventListener("cancel", (event) => {
-  if ($("submit").disabled) event.preventDefault();
-});
-$("dialog").addEventListener("close", () => {
-  onSave = null;
-  settingsEditor = null;
-  $("fields").replaceChildren();
+  event.preventDefault();
+  if (!$("submit").disabled) closeDialog();
 });
 document.addEventListener("click", async (event) => {
   const anchor = event.target.closest("a[data-link]");

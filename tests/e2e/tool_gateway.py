@@ -214,8 +214,18 @@ def browser_check(console, chromium, mcp_url, output):
             page.get_by_role('heading', name='Calling key created', exact=True).wait_for()
             value = page.locator('#gateway-issued-key').input_value()
             assert value.startswith('argw_')
+            # Sample the DOM as the dialog hides, before the queued close event.
+            dialog = page.locator('#dialog')
+            dialog.evaluate("""dialog => {
+                const observer = new MutationObserver(() => {
+                    dialog.keyCleared = !dialog.querySelector('#gateway-issued-key');
+                    observer.disconnect();
+                });
+                observer.observe(dialog, {attributes: true, attributeFilter: ['open']});
+            }""")
             page.locator('#submit').click()
-            page.locator('#dialog').wait_for(state='hidden')
+            dialog.wait_for(state='hidden')
+            assert dialog.evaluate('dialog => dialog.keyCleared')
             assert value not in page.content()
             assert value not in page.evaluate('JSON.stringify(localStorage)')
             output.mkdir(parents=True, exist_ok=True)
