@@ -128,6 +128,12 @@ func normalized(v any, home string) any {
 	case map[string]any:
 		out := map[string]any{}
 		for k, v := range value {
+			// The same empty directory reports different sizes on tmpfs and
+			// disk. Keep regular file lengths in the wire contract.
+			if k == "size" && value["type"] == "FILE_TYPE_DIRECTORY" {
+				out[k] = "<directory-size>"
+				continue
+			}
 			switch k {
 			case "pid":
 				out[k] = "<pid>"

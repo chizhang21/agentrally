@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   kind:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Match the Playwright runner in ci.yml.
     timeout-minutes: 45
     env:
       AGENTRALLY_OPERATOR_DIR: ${{ github.workspace }}/.integration/operator

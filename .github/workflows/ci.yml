@@ -55,7 +55,7 @@ jobs:
           python-version: '3.12'
       - run: make test-api
   tool-gateway-e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.58.0 has no Chromium build for Ubuntu 26.04.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -80,7 +80,7 @@ jobs:
           name: tool-gateway-e2e
           path: .work/tool-gateway-e2e
   console-browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -97,6 +97,7 @@ jobs:
           uv sync --locked
           uv run playwright install --with-deps chromium
           browser=$(uv run python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          cd ..
           make test-ui CHROMIUM="$browser"
 
   e2b-contract:
@@ -118,6 +119,13 @@ jobs:
           cache-dependency-path: tests/e2e/e2b_compat/js/package-lock.json
       - run: pip install uv==0.11.14
       - run: make e2b-contract
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: failure()
+        with:
+          name: e2b-sdk-captures
+          path: .work/sdk-captures.actual.json
+          include-hidden-files: true
+          if-no-files-found: ignore
       - run: make e2b-test
   auth-postgres:
     runs-on: ubuntu-latest

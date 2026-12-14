@@ -539,7 +539,7 @@
           "owner": "\u003cidentity\u003e",
           "path": "\u003chome\u003e/directory",
           "permissions": "rwx------",
-          "size": "40",
+          "size": "\u003cdirectory-size\u003e",
           "type": "FILE_TYPE_DIRECTORY"
         }
       },
@@ -592,7 +592,7 @@
           "owner": "\u003cidentity\u003e",
           "path": "\u003chome\u003e/js-directory",
           "permissions": "rwx------",
-          "size": "40",
+          "size": "\u003cdirectory-size\u003e",
           "type": "FILE_TYPE_DIRECTORY"
         }
       },

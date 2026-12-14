@@ -112,7 +112,13 @@ func TestPinnedSDKs(t *testing.T) {
 			t.Fatal(e)
 		}
 		if !bytes.Equal(want, data) {
-			_ = os.WriteFile(filepath.Join(root, ".work/sdk-captures.actual.json"), data, 0600)
+			actual := filepath.Join(root, ".work/sdk-captures.actual.json")
+			if err := os.MkdirAll(filepath.Dir(actual), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(actual, data, 0600); err != nil {
+				t.Fatal(err)
+			}
 			t.Fatal("SDK wire contract changed; review .work/sdk-captures.actual.json and update intentionally")
 		}
 	}
