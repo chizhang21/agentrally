@@ -75,30 +75,23 @@ func (s *Server) connectorEnroll(w http.ResponseWriter, r *http.Request) {
 	reply(w, 201, map[string]string{"token": value})
 }
 
-func (s *Server) connectorAuthenticate(w http.ResponseWriter, r *http.Request) bool {
+func (s *Server) connectorPoll(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || s.Connector.Authenticate(r.Context(), r.PathValue("clusterId"), bearer) != nil {
-		fail(w, 401, "UNAUTHENTICATED", "Connector credential rejected")
-		return false
-	}
-	return true
-}
-
-func (s *Server) connectorPoll(w http.ResponseWriter, r *http.Request) {
-	if !s.connectorAuthenticate(w, r) {
+	if !ok {
+		fail(w, 401, "UNAUTHENTICATED", "Connector credential required")
 		return
 	}
 	if r.URL.RawQuery != "" || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
 		fail(w, 400, "INVALID_REQUEST", "Connector poll accepts no query or body")
 		return
 	}
-	req, err := s.Connector.Poll(r.Context(), r.PathValue("clusterId"))
+	req, err := s.Connector.Poll(r.Context(), r.PathValue("clusterId"), bearer)
 	if err != nil {
 		if errors.Is(err, connector.ErrBusy) {
 			fail(w, 409, "CONNECTOR_BUSY", "Another Connector session is active")
 		} else if errors.Is(err, connector.ErrUnauthorized) {
-			fail(w, 401, "UNAUTHENTICATED", "Connector credential was revoked")
+			fail(w, 401, "UNAUTHENTICATED", "Connector credential rejected")
 		} else if !errors.Is(err, r.Context().Err()) {
 			fail(w, 503, "CONNECTOR_UNAVAILABLE", "Connector poll failed")
 		}
@@ -112,7 +105,10 @@ func (s *Server) connectorPoll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) connectorResponse(w http.ResponseWriter, r *http.Request) {
-	if !s.connectorAuthenticate(w, r) {
+	w.Header().Set("Cache-Control", "no-store")
+	bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || s.Connector.Authenticate(r.Context(), r.PathValue("clusterId"), bearer) != nil {
+		fail(w, 401, "UNAUTHENTICATED", "Connector credential rejected")
 		return
 	}
 	var response connector.Response

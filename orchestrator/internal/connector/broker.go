@@ -66,6 +66,7 @@ type session struct {
 	pending       chan *operation
 	polling       bool
 	suspended     bool
+	revoked       chan struct{}
 	activeTokenID string
 	lastPoll      time.Time
 	inflight      *operation
@@ -185,10 +186,11 @@ func (b *Broker) RevokeToken(ctx context.Context, clusterID, id string) error {
 	if err := b.Store.RevokeConnectorToken(ctx, clusterID, id); err != nil {
 		return err
 	}
-	if s := b.sessions[clusterID]; s != nil && s.activeTokenID == id {
-		// Stop accepting work until a fresh authenticated request arrives. Work
+	if s := b.sessions[clusterID]; s != nil && s.activeTokenID == id && !s.suspended {
+		// Stop accepting work until a new authenticated poll starts. Work
 		// already delivered to the Operator retains its unknown-outcome rules.
 		s.suspended = true
+		close(s.revoked)
 		s.lastPoll = time.Time{}
 	}
 	return nil
@@ -197,17 +199,22 @@ func (b *Broker) RevokeToken(ctx context.Context, clusterID, id string) error {
 func (b *Broker) Authenticate(ctx context.Context, clusterID, bearer string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	s := b.sessions[clusterID]
-	if s == nil || len(bearer) < 40 || len(bearer) > 128 {
-		return ErrUnauthorized
+	_, err := b.credentialID(ctx, clusterID, bearer)
+	return err
+}
+
+func (b *Broker) credentialID(ctx context.Context, clusterID, bearer string) (string, error) {
+	if b.sessions[clusterID] == nil || len(bearer) < 40 || len(bearer) > 128 {
+		return "", ErrUnauthorized
 	}
 	token, err := b.Store.ConnectorTokenByHash(ctx, tokenHash(bearer))
-	if err != nil || token.ClusterID != clusterID || token.RevokedAt != nil {
-		return ErrUnauthorized
+	if err != nil && ctx.Err() != nil {
+		return "", ctx.Err()
 	}
-	s.activeTokenID = token.ID
-	s.suspended = false
-	return nil
+	if err != nil || token.ClusterID != clusterID || token.RevokedAt != nil {
+		return "", ErrUnauthorized
+	}
+	return token.ID, nil
 }
 
 func (b *Broker) Execute(ctx context.Context, clusterID string, req Request) (Response, error) {
@@ -222,6 +229,7 @@ func (b *Broker) Execute(ctx context.Context, clusterID string, req Request) (Re
 		b.mu.Unlock()
 		return Response{}, ErrOffline
 	}
+	revoked := s.revoked
 	b.mu.Unlock()
 	id, err := api.NewID()
 	if err != nil {
@@ -265,6 +273,7 @@ func (b *Broker) Execute(ctx context.Context, clusterID string, req Request) (Re
 	select {
 	case response := <-op.result:
 		return response, nil
+	case <-revoked:
 	case <-ctx.Done():
 	case <-timer.C:
 	}
@@ -293,22 +302,27 @@ func (b *Broker) Execute(ctx context.Context, clusterID string, req Request) (Re
 
 // Poll returns at most one request. It marks delivery before handing bytes to
 // HTTP; a lost HTTP response is therefore unknown, never automatically replayed.
-func (b *Broker) Poll(ctx context.Context, clusterID string) (*Request, error) {
+func (b *Broker) Poll(ctx context.Context, clusterID, bearer string) (*Request, error) {
 	b.mu.Lock()
+	// A response or a competing poll must never take ownership of an
+	// existing long poll. Serialize credential validation with revocation.
+	id, err := b.credentialID(ctx, clusterID, bearer)
+	if err != nil {
+		b.mu.Unlock()
+		return nil, err
+	}
 	s := b.sessions[clusterID]
-	if s == nil {
-		b.mu.Unlock()
-		return nil, ErrUnauthorized
-	}
-	if s.suspended {
-		b.mu.Unlock()
-		return nil, ErrUnauthorized
-	}
 	if s.polling || s.inflight != nil {
 		slog.Warn("Connector poll rejected while another operation is active", "cluster", clusterID, "polling", s.polling, "inflight", s.inflight != nil)
 		b.mu.Unlock()
 		return nil, ErrBusy
 	}
+	if s.revoked == nil || s.suspended {
+		s.revoked = make(chan struct{})
+		s.suspended = false
+	}
+	revoked := s.revoked
+	s.activeTokenID = id
 	s.polling = true
 	s.lastPoll = time.Now()
 	b.mu.Unlock()
@@ -316,7 +330,7 @@ func (b *Broker) Poll(ctx context.Context, clusterID string) (*Request, error) {
 	defer func() {
 		b.mu.Lock()
 		s.polling = false
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || s.suspended {
 			s.lastPoll = time.Time{}
 		} else {
 			s.lastPoll = time.Now()
@@ -328,8 +342,14 @@ func (b *Broker) Poll(ctx context.Context, clusterID string) (*Request, error) {
 	defer timer.Stop()
 	for {
 		select {
+		case <-revoked:
+			return nil, ErrUnauthorized
 		case op := <-s.pending:
 			b.mu.Lock()
+			if s.suspended {
+				b.mu.Unlock()
+				return nil, ErrUnauthorized
+			}
 			if op.cancelled {
 				b.mu.Unlock()
 				continue

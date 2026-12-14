@@ -24,7 +24,7 @@ func testBroker(t *testing.T) *Broker {
 	return b
 }
 
-func beginPoll(t *testing.T, b *Broker, cluster string) <-chan struct {
+func beginPoll(t *testing.T, b *Broker, cluster, bearer string) <-chan struct {
 	request *Request
 	err     error
 } {
@@ -36,7 +36,7 @@ func beginPoll(t *testing.T, b *Broker, cluster string) <-chan struct {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	t.Cleanup(cancel)
 	go func() {
-		request, err := b.Poll(ctx, cluster)
+		request, err := b.Poll(ctx, cluster, bearer)
 		result <- struct {
 			request *Request
 			err     error
@@ -65,7 +65,7 @@ func TestTokenScopeDeliveryAndUnknownOutcomeRecovery(t *testing.T) {
 		t.Fatal("token or hash leaked in metadata")
 	}
 
-	poll := beginPoll(t, b, "east")
+	poll := beginPoll(t, b, "east", value)
 	type outcome struct {
 		response Response
 		err      error
@@ -99,7 +99,7 @@ func TestTokenScopeDeliveryAndUnknownOutcomeRecovery(t *testing.T) {
 		t.Fatal("operation ledger did not confirm response", state, err)
 	}
 
-	poll = beginPoll(t, b, "east")
+	poll = beginPoll(t, b, "east", value)
 	requestCtx, cancel := context.WithCancel(ctx)
 	go func() {
 		response, err := b.Execute(requestCtx, "east", Request{Method: "POST", Resource: "agentgroups", Body: json.RawMessage(`{"metadata":{"name":"demo"}}`)})
@@ -116,7 +116,7 @@ func TestTokenScopeDeliveryAndUnknownOutcomeRecovery(t *testing.T) {
 	}
 	probe, stop := context.WithCancel(ctx)
 	stop()
-	if _, err := b.Poll(probe, "east"); !errors.Is(err, context.Canceled) {
+	if _, err := b.Poll(probe, "east", value); !errors.Is(err, context.Canceled) {
 		t.Fatal("expired delivery blocked subsequent polls", err)
 	}
 	ack = Response{ID: delivery.request.ID, Status: 201, Body: json.RawMessage(`{"kind":"AgentGroup"}`)}
@@ -144,7 +144,11 @@ func TestTokenScopeDeliveryAndUnknownOutcomeRecovery(t *testing.T) {
 func TestSecretCreationLedgerBindsBodyNameWithoutSavingValue(t *testing.T) {
 	ctx := context.Background()
 	b := testBroker(t)
-	poll := beginPoll(t, b, "east")
+	value, _, err := b.IssueToken(ctx, "east", "primary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	poll := beginPoll(t, b, "east", value)
 	result := make(chan error, 1)
 	go func() {
 		_, err := b.Execute(ctx, "east", Request{Method: "POST", Resource: "secrets", Namespace: "agentrally-demo", Body: json.RawMessage(`{"apiVersion":"v1","kind":"Secret","metadata":{"name":"key-v2","namespace":"agentrally-demo"},"data":{"token":"cHJpdmF0ZQ=="}}`)})
@@ -167,5 +171,34 @@ func TestSecretCreationLedgerBindsBodyNameWithoutSavingValue(t *testing.T) {
 	foreign, err := b.Store.CreatedSecretOperation(ctx, "east", "agentrally-demo", "other", delivery.request.ID)
 	if err != nil || foreign {
 		t.Fatal("creation record matched another Secret", err)
+	}
+}
+
+func TestRevocationStopsThePollThatOwnsTheCredential(t *testing.T) {
+	b := testBroker(t)
+	ctx := t.Context()
+	primary, token, err := b.IssueToken(ctx, "east", "primary")
+	if err != nil || b.Authenticate(ctx, "east", primary) != nil {
+		t.Fatal("cannot authenticate primary", err)
+	}
+	poll := beginPoll(t, b, "east", primary)
+	replacement, _, err := b.IssueToken(ctx, "east", "replacement")
+	if err != nil || b.Authenticate(ctx, "east", replacement) != nil {
+		t.Fatal("cannot authenticate replacement", err)
+	}
+
+	// A second credential can authenticate while the first long poll is open.
+	// It must not change which credential owns that poll.
+	if _, err := b.Poll(ctx, "east", replacement); !errors.Is(err, ErrBusy) {
+		t.Fatal("replacement interrupted the active poll", err)
+	}
+	if err := b.RevokeToken(ctx, "east", token.ID); err != nil {
+		t.Fatal(err)
+	}
+	if b.Online("east") {
+		t.Fatal("revoked long poll still accepts work after rotation")
+	}
+	if result := <-poll; !errors.Is(result.err, ErrUnauthorized) || result.request != nil {
+		t.Fatal("revocation did not stop the original poll", result.err)
 	}
 }

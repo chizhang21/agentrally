@@ -18,12 +18,16 @@ func TestDynamicClientUsesVerifiedScopeAndMetadataOnlyReferences(t *testing.T) {
 	b := testBroker(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	bearer, _, err := b.IssueToken(ctx, "east", "primary")
+	if err != nil {
+		t.Fatal(err)
+	}
 	seen := make(chan Request, 64)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		for ctx.Err() == nil {
-			req, err := b.Poll(ctx, "east")
+			req, err := b.Poll(ctx, "east", bearer)
 			if err != nil || req == nil {
 				continue
 			}
