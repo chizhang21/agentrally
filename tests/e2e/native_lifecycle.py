@@ -4,6 +4,7 @@ Run only inside scripts/test-native-kind.sh, against its disposable local cluste
 No Kubernetes API, controller or browser network fixtures are used here.
 """
 import argparse
+from base64 import b64decode
 from contextlib import ExitStack
 import json
 import os
@@ -19,7 +20,7 @@ from urllib.parse import urlparse
 from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 
 from playwright.sync_api import sync_playwright
-from processes import backend_environment, free_port, start
+from processes import backend_environment, free_port, start, stop
 
 
 def wait(label, check, timeout=180):
@@ -45,6 +46,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--runtime-image')
     mode.add_argument('--enrollment-only', action='store_true')
+    parser.add_argument('--postgres-fixture')
     parser.add_argument('--orchestrator-binary', required=True)
     parser.add_argument('--ui-binary', required=True)
     parser.add_argument('--operator-chart', required=True)
@@ -99,7 +101,7 @@ def main():
             env['AGENTRALLY_PUBLIC_TLS_ADDR'] = ':' + connector_endpoint.rsplit(':', 1)[1]
             env['AGENTRALLY_PUBLIC_TLS_CERT_FILE'] = str(cert)
             env['AGENTRALLY_PUBLIC_TLS_KEY_FILE'] = str(key)
-            start(stack, args.orchestrator_binary, env, backend, output / 'backend.log')
+            server = start(stack, args.orchestrator_binary, env, backend, output / 'backend.log')
             trusted_tls = ssl.create_default_context(cafile=str(cert))
             direct_tls = build_opener(ProxyHandler({}), HTTPSHandler(context=trusted_tls))
             def tls_ready():
@@ -194,6 +196,39 @@ def main():
                 assert saved_token() == saved, 'resuming the Connector replaced its credential'
                 request('GET', base + '/agent-groups')
                 print('Connector pause and resume without re-enrollment: passed', flush=True)
+
+                # A backend restart loses the in-memory poll. Neither the user nor
+                # the Connector should need to authenticate with a new credential.
+                stop(server)
+                start(stack, args.orchestrator_binary, env, backend, output / 'restarted-backend.log')
+                wait('Connector reconnected after backend restart', online)
+                request('GET', base + '/agent-groups')
+                assert saved_token() == saved
+                assert [t['id'] for t in request('GET', base + '/connector-tokens')['items']] == [tokens[0]['id']]
+
+                if args.enrollment_only and args.postgres_fixture:
+                    # Disconnect only the disposable database created by this run.
+                    def sql(statement):
+                        subprocess.run(['docker', 'exec', args.postgres_fixture, 'psql', '-U', 'postgres',
+                                        '-d', 'template1', '-v', 'ON_ERROR_STOP=1', '-c', statement],
+                                       check=True, timeout=15, stdout=subprocess.DEVNULL)
+
+                    sql('ALTER DATABASE postgres ALLOW_CONNECTIONS false')
+                    try:
+                        sql("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='postgres'")
+                        probe = Request(connector_endpoint + '/internal/connectors/kind/requests',
+                                        headers={'Authorization': 'Bearer ' + b64decode(saved).decode()})
+                        try:
+                            with direct_tls.open(probe, timeout=10):
+                                raise AssertionError('poll accepted without metadata storage')
+                        except HTTPError as error:
+                            assert error.code == 503, error.code
+                    finally:
+                        sql('ALTER DATABASE postgres ALLOW_CONNECTIONS true')
+                    wait('Backend recovered after PostgreSQL outage', tls_ready)
+                    wait('Connector online after PostgreSQL outage', online)
+                    request('GET', base + '/agent-groups')
+                    assert saved_token() == saved
 
                 def revoke():
                     request('DELETE', base + '/connector-tokens/' + tokens[0]['id'], status=204)

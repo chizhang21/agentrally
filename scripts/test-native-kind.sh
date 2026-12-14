@@ -51,6 +51,15 @@ if [[ -n "${AGENTRALLY_E2E_KUBECAN_CHART:-}" ]]; then
   test_args+=(--kubecan)
 fi
 if ! "$focused"; then
+  case "${AGENTRALLY_E2E_CNI:-cilium}" in
+    cilium) disable_default_cni=true ;;
+    kindnet) disable_default_cni=false ;;
+    *) echo 'AGENTRALLY_E2E_CNI must be cilium or kindnet' >&2; exit 2 ;;
+  esac
+  if [[ -n "${AGENTRALLY_SANDBOX_CHART:-}" ]]; then
+    : "${AGENTRALLY_SANDBOX_IMAGE:?Set the tagged local controller image for the selected agent-sandbox chart}"
+    images+=("$AGENTRALLY_SANDBOX_IMAGE")
+  fi
   runtime_image=${AGENTRALLY_E2E_RUNTIME_IMAGE:-agentrally-envd:dev}
   images+=("$runtime_image")
   kind_args+=(--config "$work/kind.yaml")
@@ -61,11 +70,11 @@ if ! "$focused"; then
   fi
   # CRDs are installed after control-plane startup. Recount quotas promptly once
   # discovery learns them; keep real quota admission and readiness checks enabled.
-  cat > "$work/kind.yaml" <<'YAML'
+  cat > "$work/kind.yaml" <<YAML
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 networking:
-  disableDefaultCNI: true
+  disableDefaultCNI: $disable_default_cni
 nodes:
 - role: control-plane
   kubeadmConfigPatches:
@@ -85,8 +94,8 @@ source "$AGENTRALLY_OPERATOR_DIR/tests/e2e/versions.env"
 "$kind" create cluster --name "$cluster" --image "$KIND_NODE_BASELINE" --kubeconfig "$KUBECONFIG" "${kind_args[@]}"
 connector_gateway=$(docker network inspect kind --format '{{range .IPAM.Config}}{{.Gateway}}{{println}}{{end}}' | grep -Em1 '^[0-9]+\.')
 [[ "$connector_gateway" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { printf 'Kind bridge gateway is unavailable\n' >&2; exit 1; }
-if ! "$focused"; then
-  helm install cilium oci://quay.io/cilium/charts/cilium --version 1.20.3 -n kube-system \
+if ! "$focused" && [[ $disable_default_cni == true ]]; then
+  helm install cilium "${AGENTRALLY_CILIUM_CHART:-oci://quay.io/cilium/charts/cilium}" --version 1.20.3 -n kube-system \
    --set ipam.mode=kubernetes --set operator.replicas=1 --set kubeProxyReplacement=false --set socketLB.enabled=false --wait --timeout 6m
 fi
 kubectl wait --for=condition=Ready node --all --timeout=180s
@@ -114,7 +123,7 @@ if "$focused"; then
   port=$(docker port "$postgres" 5432/tcp)
   export AGENTRALLY_E2E_POSTGRES_DSN="postgres://postgres:$POSTGRES_PASSWORD@$port/postgres?sslmode=disable"
   unset POSTGRES_PASSWORD
-  test_args+=(--enrollment-only)
+  test_args+=(--enrollment-only --postgres-fixture "$postgres")
 else
   # Pin the native test runtime to the exact locally imported image digest.
   node="$cluster-control-plane"
@@ -133,14 +142,21 @@ else
   runtime_pinned="$runtime_repository@$runtime_digest"
   docker exec "$node" ctr -n k8s.io images tag --force "$runtime_import_ref" "$runtime_pinned" >/dev/null
   test_args+=(--runtime-image "$runtime_pinned")
-  python3 - "$work/upstream.yaml" "$SANDBOX_VERSION" "$SANDBOX_SHA256" <<'PY'
+  if [[ -n "${AGENTRALLY_SANDBOX_CHART:-}" ]]; then
+    helm install agent-sandbox "$AGENTRALLY_SANDBOX_CHART" -n agent-sandbox-system --create-namespace \
+      --set namespace.create=false,controller.extensions=true,image.pullPolicy=Never \
+      --set-string image.repository="${AGENTRALLY_SANDBOX_IMAGE%:*}" \
+      --set-string image.tag="${AGENTRALLY_SANDBOX_IMAGE##*:}" > "$logs/core-install.log"
+  else
+    python3 - "$work/upstream.yaml" "$SANDBOX_VERSION" "$SANDBOX_SHA256" <<'PY'
 import hashlib,sys,urllib.request
 u=f'https://github.com/kubernetes-sigs/agent-sandbox/releases/download/{sys.argv[2]}/sandbox-with-extensions.yaml'
 data=urllib.request.urlopen(u,timeout=60).read()
 assert hashlib.sha256(data).hexdigest()==sys.argv[3]
 open(sys.argv[1],'wb').write(data)
 PY
-  kubectl apply --server-side -f "$work/upstream.yaml" > "$logs/core-install.log"
+    kubectl apply --server-side -f "$work/upstream.yaml" > "$logs/core-install.log"
+  fi
   kubectl -n agent-sandbox-system rollout status deployment/agent-sandbox-controller --timeout=240s
 fi
 helm install agentrally-operator "$operator_chart" -n agentrally-system --create-namespace \

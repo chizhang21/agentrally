@@ -390,6 +390,7 @@ def main():
             page.locator('dialog').wait_for(state='hidden')
             page.locator('#account-trigger').click()
             page.locator('#language-switcher').select_option('en')
+            page.locator('.storage-card').get_by_text('Persistent storage', exact=True).wait_for()
             page.wait_for_function('() => !document.getElementById("account-menu").open')
             page.set_viewport_size({'width':1440,'height':1000})
             # External templates belong only to Definitions.
