@@ -376,7 +376,7 @@ def main():
             page.locator('.storage-card').get_by_text('持久化存储', exact=True).wait_for()
             page.wait_for_function('() => !document.getElementById("account-menu").open')
             assert '容器内挂载路径' in page.locator('.storage-card').inner_text()
-            assert '重启（替换执行）' in page.locator('.storage-card').inner_text()
+            assert '复用已有 PVC 及其中的数据。' in page.locator('.storage-card').inner_text()
             page.set_viewport_size({'width':390,'height':844})
             page.wait_for_function('() => document.querySelector("#sidebar").getBoundingClientRect().right <= 1')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'Storage card must fit the mobile viewport'
