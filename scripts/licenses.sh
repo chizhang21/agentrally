@@ -8,8 +8,17 @@ mkdir -p "$output_dir"
 output_dir=$(cd "$output_dir" && pwd)
 rm -rf "$output_dir/envd" "$output_dir/envd.csv"
 for component in orchestrator ui; do
-  rm -rf "$output_dir/$component"
-  (cd "$component"; GOWORK=off go-licenses report "./cmd/$component" --ignore=agentrally/ > "$output_dir/$component.csv"; GOWORK=off go-licenses save "./cmd/$component" --ignore=agentrally/ --save_path="$output_dir/$component")
+  rm -rf "${output_dir:?}/$component"
+  (
+    cd "$component"
+    # go-licenses identifies the standard library by its build-time GOROOT
+    # unless we supply the toolchain selected for this module.
+    export GOWORK=off
+    GOROOT=$(go env GOROOT)
+    export GOROOT
+    go-licenses report "./cmd/$component" --ignore=agentrally/ > "$output_dir/$component.csv"
+    go-licenses save "./cmd/$component" --ignore=agentrally/ --save_path="$output_dir/$component"
+  )
   mkdir -p "$output_dir/$component"
 done
 cp LICENSE NOTICE THIRD_PARTY.md "$output_dir/"
