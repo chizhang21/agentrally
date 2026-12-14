@@ -107,8 +107,16 @@ func (s *Server) connectorPoll(w http.ResponseWriter, r *http.Request) {
 func (s *Server) connectorResponse(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || s.Connector.Authenticate(r.Context(), r.PathValue("clusterId"), bearer) != nil {
-		fail(w, 401, "UNAUTHENTICATED", "Connector credential rejected")
+	if !ok {
+		fail(w, 401, "UNAUTHENTICATED", "Connector credential required")
+		return
+	}
+	if err := s.Connector.Authenticate(r.Context(), r.PathValue("clusterId"), bearer); err != nil {
+		if errors.Is(err, connector.ErrUnauthorized) {
+			fail(w, 401, "UNAUTHENTICATED", "Connector credential rejected")
+		} else {
+			fail(w, 503, "CONNECTOR_UNAVAILABLE", "Cannot verify Connector credential")
+		}
 		return
 	}
 	var response connector.Response

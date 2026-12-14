@@ -1,11 +1,10 @@
 package connector
 
 import (
-	"agentrally/orchestrator/internal/metadata"
+	"agentrally/orchestrator/internal/testutil"
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,12 +12,7 @@ import (
 
 func testBroker(t *testing.T) *Broker {
 	t.Helper()
-	db, err := metadata.Open(context.Background(), metadata.Config{Type: "sqlite", SQLitePath: filepath.Join(t.TempDir(), "metadata.db")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	b := New(db)
+	b := New(testutil.ManagementDatabase(t))
 	b.Register("east")
 	b.Register("west")
 	return b
@@ -200,5 +194,26 @@ func TestRevocationStopsThePollThatOwnsTheCredential(t *testing.T) {
 	}
 	if result := <-poll; !errors.Is(result.err, ErrUnauthorized) || result.request != nil {
 		t.Fatal("revocation did not stop the original poll", result.err)
+	}
+
+	// A caller can finish writing the ledger after revocation and enqueue
+	// its old request before it notices that the session has ended.
+	s := b.sessions["east"]
+	s.pending <- &operation{revoked: s.revoked, request: Request{Method: "POST", Resource: "secrets"}}
+	next := beginPoll(t, b, "east", replacement)
+	done := make(chan error, 1)
+	go func() {
+		_, err := b.Execute(ctx, "east", Request{Method: "GET", Resource: "agentgroups"})
+		done <- err
+	}()
+	got := <-next
+	if got.err != nil || got.request == nil || got.request.Resource != "agentgroups" {
+		t.Fatal("replacement poll did not skip the revoked write", got.err)
+	}
+	if err := b.Acknowledge(ctx, "east", Response{ID: got.request.ID, Status: 200, Body: json.RawMessage(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

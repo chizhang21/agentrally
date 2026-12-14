@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/crypto/bcrypt"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -46,13 +47,22 @@ func fixtureNative(t *testing.T, admin bool) *nativeFixture {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	accounts := &auth.Service{Repository: db}
-	if err := accounts.Init(ctx, api.Credentials{Username: "admin", Password: "admin-test-password"}); err != nil {
+	// Native authorization needs a real session. Avoid repeating production
+	// bootstrap and registration costs for every resource fixture.
+	credentials := api.Credentials{Username: "member", Password: "native-fixture-password"}
+	if admin {
+		credentials.Username = "admin"
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(credentials.Password), bcrypt.MinCost)
+	if err != nil {
 		t.Fatal(err)
 	}
-	credentials := api.Credentials{Username: "member", Password: "member-test-password"}
-	if admin {
-		credentials = api.Credentials{Username: "admin", Password: "admin-test-password"}
-	} else if _, err := accounts.Register(ctx, credentials); err != nil {
+	id, err := api.NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := api.User{ID: id, Username: credentials.Username, PlatformAdmin: admin}
+	if err := db.CreateUser(ctx, metadata.User{Profile: user, PasswordHash: string(hash)}); err != nil {
 		t.Fatal(err)
 	}
 	login, err := accounts.Login(ctx, credentials)

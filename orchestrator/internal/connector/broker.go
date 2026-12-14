@@ -56,6 +56,7 @@ type Response struct {
 
 type operation struct {
 	request      Request
+	revoked      <-chan struct{}
 	result       chan Response
 	acknowledged *Response
 	cancelled    bool
@@ -211,6 +212,9 @@ func (b *Broker) credentialID(ctx context.Context, clusterID, bearer string) (st
 	if err != nil && ctx.Err() != nil {
 		return "", ctx.Err()
 	}
+	if err != nil && !errors.Is(err, metadata.ErrNotFound) {
+		return "", err
+	}
 	if err != nil || token.ClusterID != clusterID || token.RevokedAt != nil {
 		return "", ErrUnauthorized
 	}
@@ -258,7 +262,7 @@ func (b *Broker) Execute(ctx context.Context, clusterID string, req Request) (Re
 	}); err != nil {
 		return Response{}, err
 	}
-	op := &operation{request: req, result: make(chan Response, 1)}
+	op := &operation{request: req, revoked: revoked, result: make(chan Response, 1)}
 	select {
 	case s.pending <- op:
 	case <-ctx.Done():
@@ -350,7 +354,9 @@ func (b *Broker) Poll(ctx context.Context, clusterID, bearer string) (*Request, 
 				b.mu.Unlock()
 				return nil, ErrUnauthorized
 			}
-			if op.cancelled {
+			// A replacement poll may arrive before a revoked caller has
+			// observed cancellation. Never deliver work from that session.
+			if op.cancelled || op.revoked != revoked {
 				b.mu.Unlock()
 				continue
 			}
@@ -389,6 +395,9 @@ func (b *Broker) Acknowledge(ctx context.Context, clusterID string, response Res
 		// A response may outlive the waiting HTTP request or a backend restart.
 		// Accept it only when the durable ledger proves this ID was delivered.
 		state, err := b.Store.ConnectorOperationState(ctx, clusterID, response.ID)
+		if err != nil && !errors.Is(err, metadata.ErrNotFound) {
+			return err
+		}
 		if err != nil || state != "Delivered" && state != "Unknown" && state != "Responded" {
 			return ErrUnexpectedResponse
 		}

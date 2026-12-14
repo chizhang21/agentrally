@@ -68,3 +68,27 @@ func TestConnectorCredentialIssuanceAuthorizationAndRevocation(t *testing.T) {
 		t.Fatal("non-administrator issued Connector token", out.Code)
 	}
 }
+
+func TestConnectorStorageOutageDoesNotRejectValidCredentials(t *testing.T) {
+	f := fixtureNative(t, true)
+	db := f.server.Store.Repository.(*metadata.Database)
+	f.server.Connector = connector.New(db)
+	f.server.Connector.Register("east")
+	handler := f.server.Handler()
+	token, _, err := f.server.Connector.IssueToken(t.Context(), "east", "operator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for method, path := range map[string]string{"GET": "requests", "POST": "responses"} {
+		req := httptest.NewRequest(method, "/internal/connectors/east/"+path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		out := httptest.NewRecorder()
+		handler.ServeHTTP(out, req)
+		if out.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s during storage outage returned %d", path, out.Code)
+		}
+	}
+}

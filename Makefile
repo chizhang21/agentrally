@@ -21,7 +21,7 @@ vet: ## Run go vet in every module.
 	@for module in $(GO_MODULES); do (cd $$module && GOWORK=off go vet ./...); done
 ui-check: ## Check browser JavaScript syntax, formatting and unit tests.
 	$(MAKE) -C ui check-js
-auth-test: ## Run authentication race and PostgreSQL tests.
+auth-test: ## Test authentication, Connector enrollment and restore on SQLite and PostgreSQL.
 	bash scripts/test-auth.sh
 e2b-contract: ## Check pinned experimental E2B SDK protocols.
 	bash scripts/test-e2b-contract.sh

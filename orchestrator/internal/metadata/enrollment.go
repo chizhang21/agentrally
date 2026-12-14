@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -24,7 +25,7 @@ func (d *Database) SetEnrollment(ctx context.Context, cluster, hash string, expi
 }
 
 func (d *Database) ExchangeEnrollment(ctx context.Context, hash string, token ConnectorToken) error {
-	return d.Transaction(ctx, func(repo Repository) error {
+	exchange := func(repo Repository) error {
 		tx := repo.(*Database)
 		result, err := tx.q.ExecContext(ctx, `UPDATE connector_enrollments SET consumed_at=$1
     WHERE cluster_id=$2 AND token_hash=$3 AND consumed_at IS NULL AND expires_at>$1
@@ -40,5 +41,13 @@ func (d *Database) ExchangeEnrollment(ctx context.Context, hash string, token Co
 			return ErrNotFound
 		}
 		return tx.CreateConnectorToken(ctx, token)
-	})
+	}
+	err := d.Transaction(ctx, exchange)
+	// PostgreSQL aborts a concurrent serializable UPDATE before it can
+	// observe the winning exchange. Recheck once in a new transaction.
+	// Never repeat an exchange after an ambiguous commit or transport error.
+	if errors.Is(err, ErrConflict) {
+		return d.Transaction(ctx, exchange)
+	}
+	return err
 }

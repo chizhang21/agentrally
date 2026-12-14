@@ -17,14 +17,26 @@ import (
 func Database(t testing.TB) *metadata.Database { db, _ := DatabaseConfig(t); return db }
 func DatabaseConfig(t testing.TB) (*metadata.Database, metadata.Config) {
 	t.Helper()
+	return openDatabase(t, os.Getenv("AGENTRALLY_E2B_TEST_POSTGRES_DSN"))
+}
+
+// ManagementDatabase isolates each test in a new SQLite file or PostgreSQL schema.
+func ManagementDatabase(t testing.TB) *metadata.Database {
+	t.Helper()
+	db, _ := openDatabase(t, os.Getenv("AGENTRALLY_AUTH_TEST_POSTGRES_DSN"))
+	return db
+}
+
+func openDatabase(t testing.TB, dsn string) (*metadata.Database, metadata.Config) {
+	t.Helper()
 	ctx := context.Background()
 	cfg := metadata.Config{Type: "sqlite", SQLitePath: filepath.Join(t.TempDir(), "metadata.db")}
-	if dsn := os.Getenv("AGENTRALLY_E2B_TEST_POSTGRES_DSN"); dsn != "" {
+	if dsn != "" {
 		id, err := api.NewID()
 		if err != nil {
 			t.Fatal(err)
 		}
-		schema := "e2b_test_" + strings.ReplaceAll(id, "-", "")
+		schema := "ar_test_" + strings.ReplaceAll(id, "-", "")
 		admin, err := sql.Open("pgx", dsn)
 		if err != nil {
 			t.Fatal(err)

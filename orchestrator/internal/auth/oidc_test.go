@@ -7,58 +7,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 )
 
 func oidcService(t *testing.T) (*Service, *metadata.Database, *testutil.OIDCFixture) {
 	t.Helper()
 	ctx := context.Background()
-	config := metadata.Config{Type: "sqlite", SQLitePath: filepath.Join(t.TempDir(), "auth.db")}
-	if dsn := os.Getenv("AGENTRALLY_AUTH_TEST_POSTGRES_DSN"); dsn != "" {
-		connection, err := pgx.Connect(ctx, dsn)
-		if err != nil {
-			t.Fatal(err)
-		}
-		suffix, _ := randomToken()
-		schema := "auth_" + suffix[:16]
-		if _, err := connection.Exec(ctx, "CREATE SCHEMA "+pgx.Identifier{schema}.Sanitize()); err != nil {
-			t.Fatal(err)
-		}
-		_ = connection.Close(ctx)
-		t.Cleanup(func() {
-			c, err := pgx.Connect(context.Background(), dsn)
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			defer c.Close(context.Background())
-			if _, err := c.Exec(context.Background(), "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE"); err != nil {
-				t.Error(err)
-			}
-		})
-		u, err := url.Parse(dsn)
-		if err != nil {
-			t.Fatal(err)
-		}
-		q := u.Query()
-		q.Set("search_path", schema)
-		u.RawQuery = q.Encode()
-		config = metadata.Config{Type: "postgresql", PostgreSQLDSN: u.String()}
-	}
-	db, err := metadata.Open(ctx, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := testutil.ManagementDatabase(t)
 	f := testutil.NewOIDCFixture(t)
 	p, err := NewOIDCProvider(ctx, OIDCConfig{IssuerURL: f.Server.URL, ClientID: "fixture-client", ClientSecret: "fixture-secret", PublicURL: "https://console.example", CAFile: f.CAFile, Scopes: []string{"profile", "email"}})
 	if err != nil {
